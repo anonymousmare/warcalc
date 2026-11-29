@@ -4010,6 +4010,8 @@ const SCROUNGED = {ScroungedWeapons:1, ScroungedArmor:1};
    always the same length and each pile lands in the same row. The sheet
    has no row for gear newer than it (SHEET_SKIP), so that is left out. */
 const SHEET_SKIP = {AXFU:1};
+/* gear the game will not build: it is never on a build line or a to-build list */
+const NO_BUILD = {AXFU:1};
 const UNIT_ORDER = [
   {type:"Cavalry",  gear:["PRC-E6","PRC-E7","PRC-E8","ACFU","APFU","ATFU","AUFU","AXFU",
                           "Barding","Bigdog","Nope"]},
@@ -4212,7 +4214,7 @@ function builderGearText(rows){
     noW: u.noW || u.freeWeap, noA: u.noA || u.freeArm})));
   const items = [];
   UNIT_ORDER.forEach(g => g.gear.forEach(k=>{
-    if (gear[k] > 0) items.push(`${bq(label(k))}:${gear[k]}`);
+    if (gear[k] > 0 && !NO_BUILD[k]) items.push(`${bq(label(k))}:${gear[k]}`);
   }));
   return items.length ? `build ${items.join(" ")}` : "";
 }
@@ -13952,7 +13954,7 @@ function gsGearTotalsHTML(comps){
     if (k && !SCROUNGED[k]) need[k] = (need[k] || 0) + gsNum(u.size);
   })));
   const haveOf = k => gs.gearAll ? 0 : gsResvOf(k);
-  const kept = GS_GEAR.filter(k => need[k] > 0);
+  const kept = GS_GEAR.filter(k => need[k] > 0 && !NO_BUILD[k]);
   const rows = kept.map(k=>{
     const have = haveOf(k);
     const build = Math.max(0, need[k] - have);
@@ -13970,7 +13972,7 @@ function gsGearTotalsHTML(comps){
   }).join("\n");
   /* the builder's build line for the lot — less what the reserves already
      hold, unless the box says to build everything */
-  const items = GS_GEAR.map(k=>{
+  const items = GS_GEAR.filter(k => !NO_BUILD[k]).map(k=>{
     const n = Math.max(0, (need[k] || 0) - haveOf(k));
     return n > 0 ? `${bq(label(k))}:${n}` : "";
   }).filter(Boolean);
