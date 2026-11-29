@@ -706,7 +706,7 @@ const TYPE_NUMS = [1,2,3,4,5];
 
 const WEAPON_IDS = {ScroungedWeapons:0,"PRC-E6":1,"PRC-E7":2,"PRC-E8":3,ACFU:4,ATFU:5,APFU:6,AUFU:7,
   K9P:8,"ELBO-GRS":9,"Chem-LightBattery":10,PropWash:11,SteamBucket:12,CanopyLights:13,
-  LongStand:14,LongWeight:15,GridSquares:16,Shoreline:17,WaterHammer:18,WaterlineEraser:19};
+  LongStand:14,LongWeight:15,GridSquares:16,Shoreline:17,WaterHammer:18,WaterlineEraser:19,AXFU:20};
 
 const ARMOR_IDS = {ScroungedArmor:0,Barding:1,Bigdog:2,Nope:3,Trundle:4,Shepherd:5,Ohno:6,Titan:7,
   Cooler:8,Wonder:9,Griffin:10,Dragon:11,Hornshield:12,Librarian:13,Shining:14,D2A:15,
@@ -714,7 +714,7 @@ const ARMOR_IDS = {ScroungedArmor:0,Barding:1,Bigdog:2,Nope:3,Trundle:4,Shepherd
 
 const LOADOUTS = {
   Alicorns:{weapons:["ScroungedWeapons"], armor:["ScroungedArmor"]},
-  Cavalry:{weapons:["ScroungedWeapons","PRC-E6","PRC-E7","PRC-E8","ACFU","ATFU","APFU","AUFU"],
+  Cavalry:{weapons:["ScroungedWeapons","PRC-E6","PRC-E7","PRC-E8","ACFU","ATFU","APFU","AUFU","AXFU"],
            armor:["ScroungedArmor","Barding","Bigdog","Nope"]},
   Tanks:{weapons:["ScroungedWeapons","K9P","ELBO-GRS","Chem-LightBattery"],
          armor:["ScroungedArmor","Trundle","Shepherd","Ohno","Titan"]},
@@ -740,6 +740,7 @@ let WEAPON_DEFS = {
   "ATFU":              {cavalry:1.00, tanks:1.50, pegasi:1.00, unicorns:1.00, naval:1.00},
   "APFU":              {cavalry:1.00, tanks:1.00, pegasi:1.50, unicorns:1.00, naval:1.00},
   "AUFU":              {cavalry:1.00, tanks:1.00, pegasi:1.00, unicorns:1.50, naval:1.00},
+  "AXFU":              {cavalry:1.50, tanks:1.00, pegasi:1.00, unicorns:1.50, naval:1.00},
   "K9P":               {cavalry:1.30, tanks:1.10, pegasi:1.10, unicorns:1.10, naval:1.10},
   "ELBO-GRS":          {cavalry:1.20, tanks:1.40, pegasi:1.20, unicorns:1.20, naval:1.20},
   "Chem-LightBattery": {cavalry:1.25, tanks:1.25, pegasi:1.25, unicorns:1.70, naval:1.25},
@@ -824,6 +825,7 @@ const WEAPON_COST = {
   APFU:               {bits:50000,  res:{copper:8, machinery:1, plastics:1}},
   ATFU:               {bits:50000,  res:{copper:8, machinery:1, tungsten:1}},
   AUFU:               {bits:50000,  res:{copper:8, machinery:1, precision:1}},
+  AXFU:               {bits:0,      res:{}},
   K9P:                {bits:50000,  res:{copper:15}},
   "ELBO-GRS":         {bits:60000,  res:{copper:15, machinery:2}},
   "Chem-LightBattery":{bits:70000,  res:{copper:15, precision:1}},
@@ -1712,8 +1714,13 @@ const CODE_ALPHA = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 const CODE_DIGIT = new Map([...CODE_ALPHA].map((c, i) => [c, BigInt(i)]));
 
 const KIT_TYPES = ["Cavalry","Tanks","Pegasi","Unicorns","Naval","Alicorns"];
+/* weapons newer than the code ride as an older stand-in, the closest one,
+   with a "%" line after the unit names saying which units really carry
+   them (see encodeGearLine) — so adding one never moves a kit index */
+const KIT_STANDIN = {AXFU:"ACFU"};
+const GEAR_EXTRA = Object.keys(KIT_STANDIN);     // index + 1 is its digit in the "%" line
 const KITS = [];
-KIT_TYPES.forEach(t => LOADOUTS[t].weapons.forEach(w =>
+KIT_TYPES.forEach(t => LOADOUTS[t].weapons.filter(w => !KIT_STANDIN[w]).forEach(w =>
   LOADOUTS[t].armor.forEach(a => KITS.push([t, w, a]))));
 const KIT_AT  = new Map(KITS.map((k, i) => [k.join("|"), i]));
 const R_KIT   = BigInt(KITS.length);
@@ -1746,11 +1753,27 @@ function unb62(s){
 }
 
 function kitIndex(u){
-  let i = KIT_AT.get([u.type, u.weapon, u.armor].join("|"));
+  let i = KIT_AT.get([u.type, KIT_STANDIN[u.weapon] || u.weapon, u.armor].join("|"));
   if (i !== undefined) return i;
   const set = LOADOUTS[u.type];
   if (set) i = KIT_AT.get([u.type, set.weapons[0], set.armor[0]].join("|"));
   return i === undefined ? 0 : i;
+}
+
+/* "%", then one character a unit, CODE_ALPHA[0] for none, else 1 + its
+   index in GEAR_EXTRA, the trailing zeros dropped. A page that predates the
+   line skips it and reads the stand-in. */
+function encodeGearLine(units){
+  const g = units.map(u => GEAR_EXTRA.indexOf(u.weapon) + 1);
+  while (g.length && !g[g.length - 1]) g.pop();
+  return g.length ? "%" + g.map(x => CODE_ALPHA[x]).join("") : "";
+}
+function decodeGearLine(line, units){
+  if (!/^%[0-9A-Za-z]+$/.test(line || "")) return;
+  [...line.slice(1)].forEach((ch, i) => {
+    const u = units[i], w = GEAR_EXTRA[CODE_ALPHA.indexOf(ch) - 1];
+    if (u && w && KIT_STANDIN[w] === u.weapon && LOADOUTS[u.type]?.weapons.includes(w)) u.weapon = w;
+  });
 }
 
 function sizeParts(n){
@@ -1774,7 +1797,21 @@ function encodeArmy(units){
     v = v * R_KIT   + BigInt(kitIndex(u));
     v = v * 2n + 1n;
   }
-  return b62(v);
+  /* newer gear rides on the names line full warcalc reads: an empty name a
+     unit, then its "%" line */
+  const gl = encodeGearLine(units || []);
+  if (!gl) return b62(v);
+  let n = 1n;
+  for (const b of new TextEncoder().encode((units || []).map(() => "").concat(gl).join("\n"))) n = n * 256n + BigInt(b);
+  return b62(v) + "." + b62(n);
+}
+
+function decodeNames(code){
+  let v = unb62(code);
+  const bytes = [];
+  while (v > 1n){ bytes.unshift(Number(v % 256n)); v /= 256n; }
+  if (v !== 1n) throw new Error("not a code");
+  return new TextDecoder().decode(new Uint8Array(bytes)).split("\n");
 }
 
 function decodeArmy(code){
@@ -1782,10 +1819,12 @@ function decodeArmy(code){
   if (tail !== undefined || (brk !== undefined && !/^\d{1,2}$/.test(brk))) throw new Error("not a code");
   const [stacks, names, more] = body.split(".");
   if (more !== undefined) throw new Error("not a code");
-  if (names !== undefined) unb62(names);
+  const lines = names !== undefined ? decodeNames(names) : [];
   const [front, reinf, extra] = stacks.split("_");
   if (extra !== undefined) throw new Error("not a code");
   const units = decodeStacks(front || "0");
+  const all = reinf ? units.length + decodeStacks(reinf).length : units.length;
+  lines.slice(all).forEach(l => decodeGearLine(l, units));
   units.reserves = reinf ? decodeStacks(reinf).length : 0;
   return units;
 }
