@@ -2372,6 +2372,11 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 .lib-ban-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
 /* the solver's weapon bans: the same menu, dropping from the left, a checkbox a weapon */
 .solve-ban{display:inline-block;top:0}
+.solve-reinf{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12px;cursor:pointer}
+.solve-reinf input{margin:0}
+.solve-reinf-max{margin-left:8px;cursor:default}
+.solve-reinf-max input{width:48px;padding:1px 4px;height:22px}
+.sol-reinf{color:var(--warn);font-weight:600}
 .solve-ban #solveBanBtn.on{color:var(--atk);border-color:var(--atk)}
 .solve-ban-menu{left:0;right:auto;width:max-content;max-width:calc(100vw - 32px);padding:4px 6px}
 .solve-ban-row{display:flex;align-items:baseline;gap:6px;padding:2px 0}
@@ -2494,7 +2499,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
 <div class="topbar">
   <div class="battle-presets">
     <button class="bp-btn" id="btlCopy" data-icon="copy"
-      aria-label="Copy the whole battle as a code" title="Shift+Click: long form"></button>
+      aria-label="Copy the whole battle as a code"></button>
     <button class="bp-btn" id="btlLink" data-icon="link"
       aria-label="Copy a link that loads this battle"></button>
   </div>
@@ -2580,10 +2585,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <div class="panel-head">
       <h2>Attackers</h2>
       <span class="badge badge-danger" id="atkCount">0</span>
-      <label class="barracks" title="Training given to every new unit on this side">Barracks
+      <label class="barracks">Barracks
         <input type="number" max="20" value="0" data-barracks="attacker">
         <input type="checkbox" class="uncap" data-uncap="attacker"
-               title="Uncap training: let Barracks and this side's units go past 20"></label>
+               ></label>
       <span class="spacer"></span>
       <div class="army-presets">
         <span class="mark-chips" data-ap-marks="attacker"></span>
@@ -2594,7 +2599,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <button class="bp-btn" data-ap-mark="attacker" data-icon="mark" aria-label="Pin this preset as a quick-swap button"></button>
         <button class="bp-btn" data-ap-ren="attacker" data-icon="rename" aria-label="Rename this army preset"></button>
         <button class="bp-btn" data-ap-copy="attacker" data-icon="copy"
-                aria-label="Copy the attackers as a code" title="Shift+Click: long form"></button>
+                aria-label="Copy the attackers as a code"></button>
         <button class="bp-btn" data-ap-exp="attacker" data-icon="export" aria-label="Export the attackers as a JSON file"></button>
         <button class="bp-btn" data-ap-del="attacker" data-icon="del" aria-label="Delete this army preset"></button>
       </div>
@@ -2605,7 +2610,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <table class="force-table">
       <thead><tr>
         <th class="col-sprite">Unit</th><th class="col-name">Name</th><th class="col-type">Type</th><th class="col-weapon">Weapon</th>
-        <th class="col-armor">Armor</th><th class="col-size">Size</th><th class="col-train" title="Training">Tr<span class="tr-sw"><button type="button" data-tr-step="attacker" data-step="-1" aria-label="Whole army −1 training">−</button><button type="button" data-tr-step="attacker" data-step="1" aria-label="Whole army +1 training">+</button></span></th><th class="col-del"></th>
+        <th class="col-armor">Armor</th><th class="col-size">Size</th><th class="col-train">Tr<span class="tr-sw"><button type="button" data-tr-step="attacker" data-step="-1" aria-label="Whole army −1 training">−</button><button type="button" data-tr-step="attacker" data-step="1" aria-label="Whole army +1 training">+</button></span></th><th class="col-del"></th>
       </tr></thead>
       <tbody id="tbodyAttacker"></tbody>
     </table>
@@ -2617,10 +2622,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <div class="panel-head">
       <h2>Defenders</h2>
       <span class="badge badge-info" id="defCount">0</span>
-      <label class="barracks" title="Training given to every new unit on this side">Barracks
+      <label class="barracks">Barracks
         <input type="number" max="20" value="0" data-barracks="defender">
         <input type="checkbox" class="uncap" data-uncap="defender"
-               title="Uncap training: let Barracks and this side's units go past 20"></label>
+               ></label>
       <span class="spacer"></span>
       <div class="army-presets">
         <span class="mark-chips" data-ap-marks="defender"></span>
@@ -2631,7 +2636,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <button class="bp-btn" data-ap-mark="defender" data-icon="mark" aria-label="Pin this preset as a quick-swap button"></button>
         <button class="bp-btn" data-ap-ren="defender" data-icon="rename" aria-label="Rename this army preset"></button>
         <button class="bp-btn" data-ap-copy="defender" data-icon="copy"
-                aria-label="Copy the defenders as a code" title="Shift+Click: long form"></button>
+                aria-label="Copy the defenders as a code"></button>
         <button class="bp-btn" data-ap-exp="defender" data-icon="export" aria-label="Export the defenders as a JSON file"></button>
         <button class="bp-btn" data-ap-del="defender" data-icon="del" aria-label="Delete this army preset"></button>
       </div>
@@ -2642,7 +2647,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <table class="force-table">
       <thead><tr>
         <th class="col-sprite">Unit</th><th class="col-name">Name</th><th class="col-type">Type</th><th class="col-weapon">Weapon</th>
-        <th class="col-armor">Armor</th><th class="col-size">Size</th><th class="col-train" title="Training">Tr<span class="tr-sw"><button type="button" data-tr-step="defender" data-step="-1" aria-label="Whole army −1 training">−</button><button type="button" data-tr-step="defender" data-step="1" aria-label="Whole army +1 training">+</button></span></th><th class="col-del"></th>
+        <th class="col-armor">Armor</th><th class="col-size">Size</th><th class="col-train">Tr<span class="tr-sw"><button type="button" data-tr-step="defender" data-step="-1" aria-label="Whole army −1 training">−</button><button type="button" data-tr-step="defender" data-step="1" aria-label="Whole army +1 training">+</button></span></th><th class="col-del"></th>
       </tr></thead>
       <tbody id="tbodyDefender"></tbody>
     </table>
@@ -2752,7 +2757,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <textarea id="reinfBattle" spellcheck="false" placeholder="Get a battle code of the battle prior to clashing. Then to the right, CTRL+V the current defending army at the present. Then it'll tell you the difference, if any!"></textarea></div>
       <div><div class="reinf-lab"><label for="reinfArmy">Defending army now</label>
         <span class="muted">— prior war ticks:</span> <input type="number" id="reinfTicks" min="1" value="1"
-          aria-label="Ticks fought before the army was copied" title="How many ticks the battle has fought by now (1–4)"></div>
+          aria-label="Ticks fought before the army was copied"></div>
         <textarea id="reinfArmy" spellcheck="false" placeholder="Paste"></textarea></div>
     </div>
     <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -2838,7 +2843,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <input type="number" id="solveTicks" min="1" max="30" value="1">
       </div>
       <div style="width:130px">
-        <label for="solveTime" title="How long the solver spends checking its answers against the full battle engine before it stops">Time allocated (s)</label>
+        <label for="solveTime">Time allocated (s)</label>
         <input type="number" id="solveTime" min="1" max="3600" value="20">
       </div>
     </div>
@@ -2867,7 +2872,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       </div>
       <div style="width:230px">
         <label for="solveAlgo">Search</label>
-        <select id="solveAlgo" title="Deep tries every mix of stacks from many directions and copes with tight limits. Cross-entropy draws mixes from every loadout and learns which belong together — best against enemies with several unit types and when losses count, and it uses all the time the effort level allows. Classic is the original search">
+        <select id="solveAlgo">
           <option value="deep" selected>Deep (limit-aware)</option>
           <option value="ce">Cross-entropy (mixed enemies)</option>
           <option value="classic">Classic</option>
@@ -2929,6 +2934,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
             aria-label="Weapons the solver may not use">Ban gear</button>
           <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
         </div>
+        <label class="solve-reinf">
+          <input type="checkbox" id="solveReinf"> Use reinforcements</label>
+        <label class="solve-reinf solve-reinf-max">Reinforcement delay cap
+          <input type="number" id="solveReinfMax" min="1" max="29" value="5"></label>
       </div>
     </div>
     <div class="solve-grid">
@@ -3019,9 +3028,9 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
 <div id="viewGrand" style="display:none">
   <!-- the one stockpile, carried to Assessment and back as the tabs change -->
   <div id="gsStockHome"><details class="panel gs-res gs-stockp" id="gsStockPanel">
-    <summary>Stockpile <label class="gs-res-on" title="Weigh the bills, the upkeep and the losses against the stockpile and the production">
+    <summary>Stockpile <label class="gs-res-on">
       <input type="checkbox" id="gsStockOn"> Account for</label><label class="gs-res-on gs-pc-on"
-      title="Show what each loss comes to as a share of our stockpile on the Assessment tickets">
+      >
       <input type="checkbox" id="gsPcOn"> Show %?</label></summary>
   <div class="gs-top">
     <div>
@@ -3032,7 +3041,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <div class="gs-prods" id="gsProds">
       <div class="gs-prod-us" id="gsColUs">
         <div class="gs-h"><span class="who-tag us">Us</span> Production / turn
-          <label class="gs-man" title="Type our production in by hand, or paste it in, instead of adding up the alliances and nations ticked below">
+          <label class="gs-man">
             <input type="checkbox" data-gs-man="us"> Manually define</label>
           <button type="button" class="btn btn-xs gs-pimp" data-gs-pimp="prod"
             aria-label="Paste our Alliance Resources table, copied off the game page">Import</button></div>
@@ -3042,7 +3051,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       </div>
       <div class="gs-prod-them" id="gsColThem">
         <div class="gs-h"><span class="who-tag them">Them</span> Production / turn
-          <label class="gs-man" title="Type the other side's production in by hand, or paste it in, instead of adding up the alliances and nations ticked below">
+          <label class="gs-man">
             <input type="checkbox" data-gs-man="them"> Manually define</label>
           <button type="button" class="btn btn-xs gs-pimp" data-gs-pimp="prodThem"
             aria-label="Paste the other side's Alliance Resources table, copied off the game page">Import</button></div>
@@ -3061,7 +3070,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
   </details></div>
 
   <details class="panel gs-res" id="gsReserves">
-    <summary>Reserves <label class="gs-res-on" title="Take gear the reserves hold off the bills and the equipment list">
+    <summary>Reserves <label class="gs-res-on">
       <input type="checkbox" id="gsResvOn"> Account for</label></summary>
     <div class="gs-res-cols">
       <div><div class="gs-h">Weapons</div><div id="gsResW"></div></div>
@@ -3108,10 +3117,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
 <!-- the nations we keep supplied, the armies each fields, and what has to be shipped over -->
 <div id="viewManage" style="display:none">
   <div class="panel mg-top">
-    <label class="mg-field" title="Our bits: a deal can carry 10,000 of a resource, and 1 more for every 100,000 bits">
+    <label class="mg-field">
       <span class="gs-bit">&#3647;</span> Bits
       <input type="text" id="mgBits" inputmode="numeric" autocomplete="off" placeholder="0"></label>
-    <label class="mg-field" title="War ticks of upkeep to send, for every army and every nation's nets that has no number of its own">
+    <label class="mg-field">
       Default TW <input type="number" id="mgTw" min="1" max="999" step="1"></label>
     <span class="mg-limit" id="mgLimit"></span>
     <span class="spacer"></span>
@@ -3141,7 +3150,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
           <button type="button" data-lib-view="res" aria-label="What the preset's equipment costs in resources">Resources</button>
         </div>
         <!-- what the scaler may spend on upkeep every 12 hours -->
-        <div class="lib-buds" id="libBuds" title="Upkeep budget / 12 h"></div>
+        <div class="lib-buds" id="libBuds"></div>
         <span class="spacer"></span>
         <span class="small muted" id="libCount"></span>
         <button type="button" class="btn btn-xs" id="libNewFolder">New folder</button>
@@ -3164,7 +3173,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         </div>
         <label class="lib-lay"><input
           type="checkbox" id="libLayers" checked> Layers</label>
-        <label class="lib-tol" for="libTol" title="How far each figure below may drift from the original's">Tolerance
+        <label class="lib-tol" for="libTol">Tolerance
           <input type="range" id="libTol" min="1" max="50" step="1" value="10"><b id="libTolV">10%</b></label>
       </div>
       <div id="libDmg"></div>
@@ -3172,7 +3181,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       <div class="lib-mull-foot">
         <button type="button" class="btn btn-warning" id="libMullBtn">Mulligan</button>
         <input type="text" class="lib-code" id="libMullCode" readonly spellcheck="false" aria-label="Mulligan army code"
-          title="The mulligan's army code">
+          >
         <button type="button" class="btn btn-xs btn-info txt-btn" id="libMullCopy">Copy mulligan code</button>
         <button type="button" class="btn btn-xs btn-moss txt-btn" id="libMullSave">Save as preset</button>
       </div>
@@ -3190,7 +3199,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       </div>
       <div id="libScOut"></div>
       <div class="lib-sc-foot">
-        <input type="text" class="lib-code" id="libCode" readonly spellcheck="false" aria-label="Army code" title="The army code, as it stands">
+        <input type="text" class="lib-code" id="libCode" readonly spellcheck="false" aria-label="Army code">
         <button type="button" class="btn btn-xs btn-info txt-btn" id="libCopy">Copy army code</button>
         <button type="button" class="btn btn-xs btn-moss txt-btn" id="libSaveAs">Save as preset</button>
       </div>
@@ -3294,7 +3303,7 @@ function gearImg(key, scr){
   const src = gearImgSrc(key, scr);
   if (!src) return `<span class="gear-img gear-img-none"></span>`;
   return `<img class="gear-img" src="${esc(src)}" alt="" loading="lazy"
-    title="${esc(label(key))}" onerror="this.classList.add('gear-img-none');this.removeAttribute('src')">`;
+     onerror="this.classList.add('gear-img-none');this.removeAttribute('src')">`;
 }
 /* the same, Scrounged included — for the fight views only */
 const fightImg = key => gearImg(key, true);
@@ -3475,7 +3484,7 @@ function toRaw(res){
 function resIcon(key){
   const r = RESOURCES[key];
   if (!r) return esc(key);
-  return `<img class="res-icon" src="${r.icon}" alt="${esc(r.name)}" title="${esc(r.name)}">`;
+  return `<img class="res-icon" src="${r.icon}" alt="${esc(r.name)}">`;
 }
 
 function resChips(res){
@@ -3693,13 +3702,13 @@ function makeRow(side, data){
 
   tr.innerHTML = `
     <td class="col-sprite"><div class="sp-wrap"><input type="number" class="wait" min="0" max="${REINF_MAX}" value="0"
-      title="Reinforcement: how many ticks it is held back (0 = front line)" aria-label="Ticks held back"><span class="spriteSlot"></span></div></td>
+       aria-label="Ticks held back"><span class="spriteSlot"></span></div></td>
     <td class="col-name"><input type="text" class="uname" maxlength="50" spellcheck="false"
       placeholder="—" value="${esc(data?.name ?? "")}"><span class="fid-tag">${fidPre(side)}${tr.dataset.fid}</span></td>
     <td class="col-type"><span class="reinf-sw">
-      <button type="button" class="ex" data-ex="hire" title="exempt raise cost" aria-label="exempt raise cost" aria-pressed="false">$</button>
-      <button type="button" class="ex" data-ex="weap" title="exempt weapon cost" aria-label="exempt weapon cost" aria-pressed="false"></button>
-      <button type="button" class="ex" data-ex="arm" title="exempt armor cost" aria-label="exempt armor cost" aria-pressed="false"></button>
+      <button type="button" class="ex" data-ex="hire" aria-label="exempt raise cost" aria-pressed="false">$</button>
+      <button type="button" class="ex" data-ex="weap" aria-label="exempt weapon cost" aria-pressed="false"></button>
+      <button type="button" class="ex" data-ex="arm" aria-label="exempt armor cost" aria-pressed="false"></button>
     </span><select class="type">
       ${typeOpts.map(t=>`<option value="${t}">${t}</option>`).join("")}
     </select></td>
@@ -3771,7 +3780,6 @@ function setReserve(tr, wait){
   tr.classList.toggle("reserve", on);
   const box = tr.querySelector(".wait");
   if (document.activeElement !== box || box.value !== "") box.value = w;
-  box.title = on ? `Reinforcement: joins on tick ${w + 1}` : "Front line. Type a number of ticks to hold it back as a reinforcement";
 }
 
 /* a unit already raised, or already kitted out, costs nothing for it:
@@ -3965,7 +3973,7 @@ function renderCosts(side){
   el.innerHTML = `
     <details class="cost-drop"${openMain ? " open" : ""}>
       <summary>Costs<button type="button" class="bp-btn plan-copy" data-plan-copy="${side}"
-        aria-label="Copy the pretty plan" title="Shift+Click: no fight upkeep, 12/h">${iconSvg("copy")}</button></summary>
+        aria-label="Copy the pretty plan">${iconSvg("copy")}</button></summary>
       <div class="cost-body">
         ${tabBar}
         <div${tip(hireTipKey)}>
@@ -4293,7 +4301,7 @@ function unitsBlock(rows, open, byTick){
          data-units-copy="${esc(roster).replace(/\n/g, "&#10;")}">Human Copy</button>` +
       `<button class="bp-btn txt-btn u-copy u-sheet" aria-label="Copy one count a line, ready for a spreadsheet column"
          data-units-copy="${sheetText(rows).replace(/\n/g, "&#10;")}">Spreadsheet Copy</button>` +
-      `<button class="bp-btn txt-btn u-copy u-builder" aria-label="Copy as army-builder commands" title="Shift+Click: no grouping"
+      `<button class="bp-btn txt-btn u-copy u-builder" aria-label="Copy as army-builder commands"
          data-units-copy="" data-builder="${keepBuilderRows(builderRows)}">Builder Copy</button>` +
       (gearText ? `<button class="bp-btn txt-btn u-copy u-builder" aria-label="Copy the army-builder commands that build the gear"
          data-units-copy="${esc(gearText).replace(/\n/g, "&#10;")}">Builder Gear Copy</button>` : "")
@@ -4779,7 +4787,7 @@ function tipHTML(type, weapon, armor, size, training, side){
   return `<div class="tip-head">
       <div>
         ${buildSprite(type, weapon, armor, false, side ? {side} : undefined)}
-        ${hasUpkeep ? `<div class="tip-upkeep" title="Upkeep per 12 hours">${resChips(upkeep)}</div>` : ""}
+        ${hasUpkeep ? `<div class="tip-upkeep">${resChips(upkeep)}</div>` : ""}
       </div>
       <div>
         <div class="tip-title">${esc(type)}</div>
@@ -4827,7 +4835,7 @@ function unitRef(u, gear, swing, x){
              (pair ? `<span class="ref-ic ref-both${swing ? " ref-swing" : ""}${nm}">${pair}</span>` : "");
   x = x || {};
   const ammo = x.ammo != null
-    ? `<span class="ref-ammo"><img src="${AMMO_IMG}" alt="" title="Hits left"><span class="n-was">${money(x.ammo)}</span><span class="n-arr">→</span>${money(x.ammoAfter)}</span>` : "";
+    ? `<span class="ref-ammo"><img src="${AMMO_IMG}" alt=""><span class="n-was">${money(x.ammo)}</span><span class="n-arr">→</span>${money(x.ammoAfter)}</span>` : "";
   const chg = x.was != null
     ? `<span class="n-chg">(<span class="n-was">${money(x.was)}</span><span class="n-arr">→</span>${money(x.now)})</span>` : "";
   return `${ammo}${ic}<span class="unit-ref ${u.attack_mission ? "ref-atk" : "ref-def"}${swing ? " ref-swinger" : ""}"
@@ -4837,7 +4845,7 @@ function unitRef(u, gear, swing, x){
     esc(label(u.weapon))} + ${esc(label(u.armor))}</span>${
     u.nick ? `<span class="ref-nick">${esc(u.nick)}</span>` : ""}${
     ""}<span class="ref-num"><span class="n-plain">${esc(u.size)}</span>${chg}</span>${
-    x.train ? `<span class="ref-train"><img src="${TRAIN_IMG}" alt="" title="Training">${esc(u.training)}</span>` : ""}</span>`;
+    x.train ? `<span class="ref-train"><img src="${TRAIN_IMG}" alt="">${esc(u.training)}</span>` : ""}</span>`;
 }
 
 /* whether the armour side counts the weapon each suit is worn with: it is
@@ -5319,9 +5327,9 @@ function gearCompare(kind, A, D, l, bonusApplied){
     .sort((a, b) => !!SCROUNGED[a] - !!SCROUNGED[b]).map(calc);
 
 
-  return `<div class="tip-title pin-grip"><span class="tt-wrap">${isW ? `Weapon Compare<label class="tt-aside" title="Count the armour each weapon is carried in"><input type="checkbox"
+  return `<div class="tip-title pin-grip"><span class="tt-wrap">${isW ? `Weapon Compare<label class="tt-aside"><input type="checkbox"
           class="pin-arm"${PIN_WITH_ARM ? " checked" : ""}> (+ attached armour)</label>`
-      : `Armour Compare<label class="tt-aside" title="Count the weapon each suit is worn with"><input type="checkbox"
+      : `Armour Compare<label class="tt-aside"><input type="checkbox"
           class="pin-wpn"${PIN_WITH_WPN ? " checked" : ""}> (+ attached weapon)</label>`}</span></div>
     <div class="cmp-tag">Equipped</div>
     ${isW ? `<button class="hold-tab" aria-label="${PIN_WHOLD ? "Hide" : "Show"} parity / skim">${PIN_WHOLD ? "›" : "‹"}</button>`
@@ -5341,7 +5349,7 @@ function pinUnit(U, swings, now){
   const atk = !!U.attack_mission;
   const name = U.nick || U.name;
   return `<div class="pin-unit ${atk ? "side-atk" : "side-def"}">
-    <span class="pu-name" title="${esc(name)}">${esc(name)}</span>
+    <span class="pu-name">${esc(name)}</span>
     <span class="pu-size">${swings || now == null || now >= U.size ? money(U.size)
       : `<span class="pu-was">${money(U.size)}</span> → ${money(now)}`}</span>
     <span class="pu-left">${swings && now != null ? `${money(now)} <span class="muted">swings left</span>` : "&nbsp;"}</span>
@@ -5365,7 +5373,7 @@ function dmgPinHTML(A, D, l, bonusApplied){
       <div class="pin-col pin-mid">${dmgMathTip(A, D, l, bonusApplied)}
         <div class="pin-vs">${pinUnit(A, true, l.potHits || l.hits)}<span class="pin-vs-word">vs</span>${
           pinUnit(D, false, Math.max(0, D.size - Math.floor(round6(l.prevTaken || 0))))}</div>
-        <div class="m1-more" title="Show what each swap costs or saves">${M1_ICON}<span class="m1-txt">m1 for compare</span></div>
+        <div class="m1-more">${M1_ICON}<span class="m1-txt">m1 for compare</span></div>
         <button class="pin-close pin-close2" aria-label="Close (Esc)">×</button>
         <div class="pin-opts">
           <label><input type="checkbox" data-pref="hide1x"${PREFS.hide1x ? " checked" : ""}> Hide 1x figures</label>
@@ -7208,13 +7216,12 @@ function reinfRowHTML(r, i, ticks){
   const name = (r.x && r.x.name) || (r.y && r.y.name) || (r.from && r.from.name);
   /* a swap reds the gear that changed, with what it was beside it */
   const gear = (key, old) => r.from && key !== old
-    ? `<span class="swapped" title="was ${esc(label(old))}">${esc(label(key))}</span>` : esc(label(key));
+    ? `<span class="swapped">${esc(label(key))}</span>` : esc(label(key));
   const was = r.from ? ["weapon", "armor"].map(k => r.from[k] !== u[k] ? label(r.from[k]) : null).filter(Boolean) : [];
   const wiped = r.kind === "same" && !r.x;
   const has = r.y?.fid || r.from?.fid || (r.x && reinfBase?.oldId?.get(r.x));
   const fid = has ? reinfBase?.fidOf?.(has) || has : r.x && reinfBase?.newId?.get(r.x);
-  const fidTag = fid ? `<span class="reinf-fid${has ? "" : " new"}"${has ? ""
-    : ` title="New — joins as ${esc(fid)} when Add changes to defence brings it in"`}>${esc(fid)}</span>` : "";
+  const fidTag = fid ? `<span class="reinf-fid${has ? "" : " new"}">${esc(fid)}</span>` : "";
   return `<tr class="${r.kind}${wiped ? " wiped" : ""}">
     <td class="l"><span class="reinf-tag ${r.kind}">${REINF_TAG[r.kind]}</span></td>
     <td class="l unit"><span class="reinf-unit">${buildSprite(u.type, u.weapon, u.armor, false, {size: u.size, training: u.training, fid, side: "defender"})}<span>${fidTag}<span class="unit-txt">${
@@ -7863,9 +7870,9 @@ function ordBlockHTML(b, side, F){
     const ok = !!ordFidType(F, cur);
     if (!ok) bad = true;
     return `<input class="ord-in ord-fid${ok ? "" : " ord-gone"}" type="text" data-f="${f}" list="ordFidList" maxlength="6"
-      spellcheck="false" autocomplete="off" placeholder="D1" value="${esc(cur || "")}"${ok ? "" : ` title="No force holds ${esc(cur || "that")}"`}>`;
+      spellcheck="false" autocomplete="off" placeholder="D1" value="${esc(cur || "")}">`;
   };
-  const made = fid => `<span class="ord-made" title="The force this block makes — other blocks can call it ${fid}">→ ${fid}</span>`;
+  const made = fid => `<span class="ord-made">→ ${fid}</span>`;
   let head = "";
   switch (b.k){
     case "ifTick": case "ifTickElse": head = `if tick ${ordSel("op", OP_OPTS, b.op)} ${ordNum("x", b.x, 0, 99)}`; break;
@@ -7922,7 +7929,7 @@ function ordFrame(side, el){
   el.innerHTML = `<details class="cost-drop ord-drop"${ORD.open[side] ? " open" : ""}>
     <summary>Advanced instructions</summary>
     <div class="ord-body">
-      <div class="ord-pal" title="Click a block to add it to the highlighted slot, or drag it into place. Drag a block back here to bin it">${
+      <div class="ord-pal">${
         ORD_PAL.map(([lab, kinds]) => `<span class="pal-lab">${lab}</span>` + kinds.map(k =>
           `<span class="blk-pal bt-${ORD_KINDS[k].tone}" draggable="true" data-pal="${k}">${ORD_KINDS[k].pal}</span>`).join("")).join("")}</div>
       <div class="ord-script"></div>
@@ -8509,7 +8516,7 @@ function renderMarks(){
     const sideWord = side === "attacker" ? "attackers" : "defenders";
     box.innerHTML = marks.map(n=>`<span class="mark-chip${sel && sel.value === n ? " on" : ""}"
         data-mark-load="${esc(n)}" data-mark-side="${esc(side)}"
-        title="Load ${esc(n)} into the ${sideWord}"><span class="n">${esc(n)}</span
+        ><span class="n">${esc(n)}</span
         ><button class="x" data-mark-off="${esc(n)}" aria-label="Unpin ${esc(n)}">×</button></span>`).join("");
   });
   paintMarkButtons(marks);
@@ -9554,7 +9561,8 @@ function hitDamage(src, dst, bonus){
 }
 
 /* a unit's training on battle tick n under a drift, the way chainBattles moves
-   it: first on tick 1 + skip, raising stops at 20, reinforcements never move */
+   it: first on tick 1 + skip, raising stops at 20, reinforcements (on either
+   side) never move */
 function driftedTrain(tr, n, d){
   const c = n > d.skip ? Math.floor((n - 1 - d.skip) / d.every) + 1 : 0;
   if (!c) return tr;
@@ -9562,7 +9570,7 @@ function driftedTrain(tr, n, d){
 }
 /* a solver profile as it stands on tick n; `own` says which side it is on */
 function driftProfile(p, n, d, own){
-  if (!d || own !== d.own || (!own && p.arrive > 1)) return p;
+  if (!d || own !== d.own || p.arrive > 1) return p;
   const tr = driftedTrain(p.training, n, d);
   return tr === p.training ? p : Object.assign({}, p, {training: tr});
 }
@@ -9792,6 +9800,9 @@ function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, t
      join, so a tie in who gets shot first settles the same way. */
   const late = [];
   foe.forEach((f, j) => { if (f.arrive > 1) late.push({j, at: f.arrive, size: f.size}); });
+  /* our own reinforcements the same way, when the solver is allowed them:
+     they stand at 0 until their tick, then come in at the size being tried */
+  const ownArrive = own.some(u => u.arrive > 1) ? Int32Array.from(own, u => u.arrive) : null;
 
   return {
     own, foe, K, M, wantLosses: losses, ticks: T,
@@ -9799,6 +9810,7 @@ function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, t
     foeSize: Float64Array.from(foe, f => f.arrive > 1 ? 0 : f.size),
     foeLate: late.length ? late : null,
     foeDue: late.reduce((s, r) => s + r.size, 0),
+    ownArrive,
     ownBuckets: prunePlan(bucketPlan(own), ownTypes, foePools.pools),
     ownPoolCache: ownPools,
     foePoolCache: foePools,
@@ -9842,7 +9854,8 @@ function feasContext(ctx, goal){
    rebuilt each time — stack sizes decide targeting order.
    Enemy reinforcements drop in at the start of the tick they arrive on, and
    while any are still to come the enemy is not wiped and a quiet tick is not
-   a deadlock: they are counted among the enemy left.
+   a deadlock: they are counted among the enemy left. Our own, when the solver
+   is allowed them, work the same way and count among ours left.
    wantLog fills in the per-tick trace for the result card; the search itself
    runs this millions of times and skips it. */
 function trySizes(sizes, ctx, wantLog){
@@ -9852,7 +9865,12 @@ function trySizes(sizes, ctx, wantLog){
   const ownSize = ctx.sOwnSize, foeSize = ctx.sFoeSize;
   const ownHits = ctx.sOwnHits, foeHits = ctx.sFoeHits;
   const foeDam = ctx.sFoeDam, ownDamBuf = ctx.sOwnDam;
-  for (let i = 0; i < K; i++) ownSize[i] = sizes[i];
+  const ownArrive = ctx.ownArrive;
+  let ownDue = 0;                       // our troops still to arrive
+  for (let i = 0; i < K; i++){
+    if (ownArrive && ownArrive[i] > 1){ ownSize[i] = 0; ownDue += sizes[i]; }
+    else ownSize[i] = sizes[i];
+  }
   foeSize.set(ctx.foeSize);
   const ownLost = ctx.wantLosses ? (wantLog ? new Array(K).fill(0) : ctx.sOwnLost.fill(0)) : null;
   const perTick = wantLog ? [] : null;
@@ -9870,6 +9888,9 @@ function trySizes(sizes, ctx, wantLog){
       for (let r = 0; r < late.length; r++)
         if (late[r].at === t){ foeSize[late[r].j] = late[r].size; due -= late[r].size; }
     }
+    if (ownDue)
+      for (let i = 0; i < K; i++)
+        if (ownArrive[i] === t){ ownSize[i] = sizes[i]; ownDue -= sizes[i]; }
     for (let i = 0; i < K; i++) troopTicks[i] += ownSize[i];
     if (!skipOwnRun){
       foeDam.fill(0);
@@ -9907,12 +9928,13 @@ function trySizes(sizes, ctx, wantLog){
       }
     } else for (let i = 0; i < K; i++) ownLeft += ownSize[i];
     if (due) foeLeft += due;
+    if (ownDue) ownLeft += ownDue;
 
     ticksUsed = t;
     if (perTick) perTick.push({tick:t, foeKilled, ownKilled, foeLeft, ownLeft});
     if (!foeLeft){ wipe = true; break; }
     if (!ownLeft) break;
-    if (!foeKilled && !ownKilled && !due && t >= ctx.driftEnd) break;   // deadlock: every later tick repeats it
+    if (!foeKilled && !ownKilled && !due && !ownDue && t >= ctx.driftEnd) break;   // deadlock: every later tick repeats it
   }
 
   if (wantLog)
@@ -9928,8 +9950,18 @@ function trySizes(sizes, ctx, wantLog){
 }
 
 /* ================= candidates ================= */
+/* how far back the solver may hold a stack when it is allowed reinforcements,
+   unless the box beside the checkbox says otherwise */
+const SOLVE_REINF_WAITS = 5;
+/* one loadout, and how long it is held back, as a string */
+const candKey = c => `${c.type}|${c.weapon}|${c.armor}|${c.wait || 0}`;
 function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
   const out = [];
+  /* with reinforcements allowed, every loadout can also be held back a tick
+     or a few, so long as it still lands before the last tick allowed */
+  const waits = [0];
+  if (opts.reinf)
+    for (let w = 1; w <= Math.min(opts.reinfMax || SOLVE_REINF_WAITS, (opts.ticks || 1) - 1); w++) waits.push(w);
   opts.types.forEach(type => {
     const set = LOADOUTS[type];
     if (!set) return;
@@ -9942,20 +9974,22 @@ function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
       /* a loadout whose very first troop breaks a limit can never be fielded */
       if (overCaps(capsFor([{type, weapon:w, armor:a}], opts), [1])) return;
       const cost = loadoutBits(type, w, a, opts.resValue);
-      const p = solProfile({type, weapon:w, armor:a, size:1, training:opts.training});
-      const T = opts.drift ? Math.max(1, opts.ticks || 1) : 1;
-      const perHit = foeProfiles.map(f => {
-        let best = 0;
-        for (let t = 1; t <= T; t++)
-          best = Math.max(best, hitDamage(driftProfile(p, t, opts.drift, true),
-                                          driftProfile(f, t, opts.drift, false), bonusOwn));
-        return best;
-      });
-      const incoming = foeProfiles.map(f => hitDamage(driftProfile(f, 1, opts.drift, false),
-                                                      driftProfile(p, 1, opts.drift, true), bonusFoe));
-      if (opts.goal !== "survive" && !perHit.some(v => v > 0)) return;
-      out.push({type, weapon:w, armor:a, bits:cost.bits, wbits:cost.bits * lean, lean,
-                cost, perHit, incoming, p});
+      for (const wait of waits){
+        const p = solProfile({type, weapon:w, armor:a, size:1, training:opts.training, reserve:wait});
+        const T = opts.drift ? Math.max(1, opts.ticks || 1) : 1;
+        const perHit = foeProfiles.map(f => {
+          let best = 0;
+          for (let t = 1; t <= T; t++)
+            best = Math.max(best, hitDamage(driftProfile(p, t, opts.drift, true),
+                                            driftProfile(f, t, opts.drift, false), bonusOwn));
+          return best;
+        });
+        const incoming = foeProfiles.map(f => hitDamage(driftProfile(f, 1, opts.drift, false),
+                                                        driftProfile(p, 1, opts.drift, true), bonusFoe));
+        if (opts.goal !== "survive" && !perHit.some(v => v > 0)) continue;
+        out.push({type, weapon:w, armor:a, wait, bits:cost.bits, wbits:cost.bits * lean, lean,
+                  cost, perHit, incoming, p});
+      }
     }));
   });
   return out;
@@ -9967,7 +10001,7 @@ function pruneCands(cands, useIncoming, usePerHit, maxKeep){
   for (const c of cands.slice().sort((a, b) => a.wbits - b.wbits)){
     let dominated = false;
     for (const k of keep){
-      if (k.wbits > c.wbits) continue;
+      if (k.wbits > c.wbits || (k.wait || 0) !== (c.wait || 0)) continue;
       let ok = true;
       if (usePerHit)
         for (let j = 0; j < c.perHit.length && ok; j++) if (k.perHit[j] < c.perHit[j]) ok = false;
@@ -10083,10 +10117,14 @@ function makeSolver(subset, foeProfiles, o){
     return sz;
   };
 
+  /* the battle will not start with every troop held back */
+  const front = ctx.ownArrive ? sz => { for (let i = 0; i < K; i++) if (sz[i] > 0 && ctx.ownArrive[i] === 1) return true;
+                                        return false; } : null;
   const feasible = sz => {
     let tot = 0;
     for (let i = 0; i < K; i++) tot += sz[i];
     if (tot < needBodies || tot * T < needHits) return false;
+    if (front && !front(sz)) return false;
     if (needLate && tot * (T - 1) < needLate) return false;
     if (caps.length && overK(sz)) return false;
     let h = 2166136261;
@@ -10268,7 +10306,10 @@ function seedSizes(subset, foeProfiles, o){
       for (let i = 0; i < subset.length; i++){
         const ph = subset[i].perHit[j];
         if (!(ph > 0)) continue;
-        const h = Math.max(1, Math.ceil(foeProfiles[j].size / ph / Tj));
+        /* a stack of ours held back fires only from the tick it lands */
+        const Tij = Math.min(Tj, T - subset[i].p.arrive + 1);
+        if (Tij < 1) continue;
+        const h = Math.max(1, Math.ceil(foeProfiles[j].size / ph / Tij));
         if (h * subset[i].wbits < bestCost && fits(i, h)){ bestCost = h * subset[i].wbits; best = i; bestHits = h; }
       }
       if (best >= 0) sizes[best] += bestHits;
@@ -10446,7 +10487,9 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
       }
       if (late) lb = ticks > 1 ? Math.max(lb, late / (ticks - 1)) : Infinity;
     }
-    if (o.goal !== "wipe"){
+    /* a stack held back misses the enemy's first volley, which can be spent on
+       a front line sacrificed to it, so with one in the mix there is no floor here */
+    if (o.goal !== "wipe" && !idxs.some(i => cands[i].wait)){
       let dmg = 0, dmgLate = 0;
       for (let j = 0; j < foeProfiles.length; j++){
         let least = Infinity;
@@ -10598,7 +10641,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
     f.sizes.forEach((s, i) => { if (s > 0) live.push({c: f.subset[i], size: s,
       lost: f.res.ownLost ? f.res.ownLost[i] : null}); });
     if (!live.length) continue;
-    const key = live.map(l => `${l.c.type}|${l.c.weapon}|${l.c.armor}|${l.size}`).sort().join(";");
+    const key = live.map(l => `${candKey(l.c)}|${l.size}`).sort().join(";");
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({live, upfront: f.met.up, burned: f.met.burn, metric: f.met.m, score: f.met.score,
@@ -10791,7 +10834,9 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
       }
       if (late) lb = ticks > 1 ? Math.max(lb, late / (ticks - 1)) : Infinity;
     }
-    if (o.goal !== "wipe"){
+    /* a stack held back misses the enemy's first volley, which can be spent on
+       a front line sacrificed to it, so with one in the mix there is no floor here */
+    if (o.goal !== "wipe" && !idxs.some(i => cands[i].wait)){
       let dmg = 0, dmgLate = 0;
       for (let j = 0; j < foeProfiles.length; j++){
         let least = Infinity;
@@ -11021,7 +11066,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     f.sizes.forEach((s, i) => { if (s > 0) live.push({c: f.subset[i], size: s,
       lost: f.res.ownLost ? f.res.ownLost[i] : null}); });
     if (!live.length) continue;
-    const key = live.map(l => `${l.c.type}|${l.c.weapon}|${l.c.armor}|${l.size}`).sort().join(";");
+    const key = live.map(l => `${candKey(l.c)}|${l.size}`).sort().join(";");
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({live, upfront: f.met.up, burned: f.met.burn, metric: f.met.m, score: f.met.score,
@@ -11060,7 +11105,7 @@ function ceLoadouts(cands, o, usePerHit){
     const ci = at.get(c);
     let dominated = false;
     for (const k of keep){
-      if (k.wbits > c.wbits) continue;
+      if (k.wbits > c.wbits || (k.wait || 0) !== (c.wait || 0)) continue;
       let ok = true;
       if (usePerHit)
         for (let j = 0; j < c.perHit.length && ok; j++) if (k.perHit[j] < c.perHit[j]) ok = false;
@@ -11550,7 +11595,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
      enemy shoots the toughest of a type first, so it is only reached once its
      armoured fellows are dead, and it fires a full volley every tick until
      then. */
-  const loKey = sub => sub.map(c => `${c.type}|${c.weapon}|${c.armor}`).sort().join(";");
+  const loKey = sub => sub.map(candKey).sort().join(";");
   function* reshape(st0, until, msg){
     const liveIdx = st0.best.map((v, i) => i).filter(i => st0.best[i] > 0);
     let cur = {subset: liveIdx.map(i => st0.subset[i]), sizes: liveIdx.map(i => st0.best[i]), score: st0.bestScore};
@@ -11698,7 +11743,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     f.sizes.forEach((sz, i) => { if (sz > 0) live.push({c: f.subset[i], size: sz,
       lost: f.res.ownLost ? f.res.ownLost[i] : null}); });
     if (!live.length) continue;
-    const key = live.map(l => `${l.c.type}|${l.c.weapon}|${l.c.armor}|${l.size}`).sort().join(";");
+    const key = live.map(l => `${candKey(l.c)}|${l.size}`).sort().join(";");
     if (seenOut.has(key)) continue;
     seenOut.add(key);
     out.push({live, upfront: f.met.up, burned: f.met.burn, metric: f.met.m, score: f.met.score,
@@ -11758,10 +11803,12 @@ function solveCosts(rows){
    The enemy's reinforcements sit out tick 1 and join whoever is left of the
    rest on tick 2 (or later, held back further), behind them in the list,
    the way the battle view brings them in. Until they have, the enemy is not wiped, a quiet tick is not a
-   deadlock, and they count among the enemy left. */
+   deadlock, and they count among the enemy left. Our own reinforcements, when
+   the solver is allowed them, come in the same way and count among ours left;
+   neither side's ever drifts, as in chainBattles. */
 function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, stock, drift, lk){
   const T = Math.max(1, ticks || 1);
-  const trAt = (u, own, t) => !drift || own !== drift.own || (!own && u.reserve) ? u.training
+  const trAt = (u, own, t) => !drift || own !== drift.own || u.reserve ? u.training
                                                                                 : driftedTrain(u.training, t, drift);
   let tickNow = 1;
   const named = (rows, p) => rows.map((u, i) => ({type:u.type, weapon:u.weapon, armor:u.armor,
@@ -11769,7 +11816,13 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
   /* the training still has somewhere to go after tick t */
   const moving = t => drift && [...own.map(u => [u, true]), ...foe.map(u => [u, false])]
     .some(([u, o]) => trAt(u, o, T) !== trAt(u, o, t));
-  let own = ownRows.map((u, i) => Object.assign({}, u, {at:i}));
+  const ownAll = ownRows.map((u, i) => Object.assign({}, u, {at:i}));
+  let own = ownAll.filter(u => !waitOf(u));
+  const ownLate = ownAll.filter(u => waitOf(u) && u.size > 0);
+  /* the battle view will not fight with every troop held back */
+  if (ownLate.length && !own.some(u => u.size > 0))
+    return {wipe:false, left:0, lost: ownRows.map(() => 0), ticks:1, log:[], up:{}, ok:false};
+  let ownDue = ownLate.reduce((s, u) => s + u.size, 0);
   let foe = foeRows.filter(u => !u.reserve).map(u => Object.assign({}, u));
   const reinf = foeRows.filter(u => u.reserve).map(u => Object.assign({}, u));
   let due = reinf.reduce((s, u) => s + u.size, 0);
@@ -11777,12 +11830,14 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
   const lost = ownRows.map(() => 0);
   const log = [];
   const up = {};                       // everyone standing at the start of a tick is billed for it
-  let wipe = false, left = own.reduce((s, u) => s + u.size, 0), used = 0;
+  let wipe = false, left = own.reduce((s, u) => s + u.size, 0) + ownDue, used = 0;
 
   for (let t = 1; t <= T; t++){
     const land = reinf.filter(u => waitOf(u) + 1 === t);
     if (land.length){ foe = foe.concat(land); due -= dueAt(t); }
-    if (!own.length || !(foe.length || due)) break;
+    const ownIn = ownLate.filter(u => waitOf(u) + 1 === t);
+    if (ownIn.length){ own = own.concat(ownIn); ownIn.forEach(u => ownDue -= u.size); }
+    if (!(own.length || ownDue) || !(foe.length || due)) break;
     addRes(up, upkeepOf(own));
     tickNow = t;
     let r;
@@ -11802,12 +11857,13 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
     own = own.map((u, i) => Object.assign({}, u, {size: ownUnits[i].remaining})).filter(u => u.size > 0);
     foe = foe.map((u, i) => Object.assign({}, u, {size: foeUnits[i].remaining})).filter(u => u.size > 0);
     foeLeft += due;
+    left += ownDue;
 
     used = t;
     log.push({tick:t, foeKilled, ownKilled, foeLeft, ownLeft:left});
     if (!foeLeft){ wipe = true; break; }
     if (!left) break;
-    if (!foeKilled && !ownKilled && !due && !moving(t)) break;   // deadlock: every later tick repeats it
+    if (!foeKilled && !ownKilled && !due && !ownDue && !moving(t)) break;   // deadlock: every later tick repeats it
   }
 
   const sc = solveCosts(ownRows), gear = lk && lk.raws ? sc.rawRes : sc.gearRes;
@@ -12254,6 +12310,21 @@ function solveBanMenu(open){
   solveBanRender();
 }
 
+/* whether the solver may hold its own stacks back as reinforcements, kept between visits */
+const LS_SOLVE_REINF = "warcalc.solverReinf", LS_SOLVE_REINF_MAX = "warcalc.solverReinfMax";
+{
+  const box = document.getElementById("solveReinf");
+  box.checked = store.get(LS_SOLVE_REINF, false) === true;
+  box.addEventListener("change", () => store.set(LS_SOLVE_REINF, box.checked));
+  const max = document.getElementById("solveReinfMax");
+  const saved = store.get(LS_SOLVE_REINF_MAX, null);
+  if (saved != null) max.value = saved;
+  max.addEventListener("change", () => {
+    max.value = clampInt(max.value || SOLVE_REINF_WAITS, 1, 29);
+    store.set(LS_SOLVE_REINF_MAX, +max.value);
+  });
+}
+
 function readSolveOpts(){
   const side = document.getElementById("solveSide").value;
   const goal = document.getElementById("solveGoal").value;
@@ -12263,6 +12334,9 @@ function readSolveOpts(){
   const eff = table[document.getElementById("solveEffort").value] || table.normal;
   const ticks = clampInt(document.getElementById("solveTicks").value, 1, 30);
   const checkMs = 1000 * clampInt(document.getElementById("solveTime").value || 20, 1, 3600);   // blank: 20 s
+  /* hold stacks back as reinforcements; they can only help with a tick after the first,
+     and the shortlist of loadouts grows to make room for the held-back copies */
+  const reinf = ticks > 1 && document.getElementById("solveReinf").checked;
   return Object.assign({
     side, goal, objective, ticks, checkMs,
     types: solveTypeBoxes().filter(c => c.checked && !c.disabled).map(c => c.value),
@@ -12276,10 +12350,11 @@ function readSolveOpts(){
     minSurvivors: Math.max(1, clampInt(document.getElementById("solveSurv").value, 1, 1e9)),
     algo: ({classic: "classic", ce: "ce"})[document.getElementById("solveAlgo").value] || "deep",
     drift: solveDrift(side),
+    reinf, reinfMax: clampInt(document.getElementById("solveReinfMax").value || SOLVE_REINF_WAITS, 1, 29),
     /* over several ticks armour earns its keep even on a pure wipe: a troop
        that lives through this tick fires again in the next one */
     useArmor: ticks > 1 || goal !== "wipe" || objective !== "upfront"
-  }, eff);
+  }, eff, reinf ? {maxCandidates: Math.round(eff.maxCandidates * 1.5)} : {});
 }
 
 function solveProgress(st){
@@ -12357,20 +12432,18 @@ async function runSolver(){
     const keep = [];
     for (const sol of last.results){
       if (Date.now() > deadline){
-        const v = realCheck(sol.live.map(l => ({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
-          size:l.size, training:opts.training})), foeRows, opts.side, bonus, opts.goal,
+        const v = realCheck(solRows(sol, opts.training), foeRows, opts.side, bonus, opts.goal,
           opts.minSurvivors, opts.ticks, opts.budget, opts.stock, opts.drift, opts);
         if (v){ sol.upTotal = v.up; sol.ticks = v.ticks; }
         keep.push(sol);
         continue;
       }
       await breathe();
-      const rows = sol.live.map(l => ({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
-                                       size:l.size, training:opts.training}));
+      const rows = solRows(sol, opts.training);
       const fix = verifyAndRepair(rows, foeRows, opts.side, bonus, opts.goal,
                                   opts.minSurvivors, deadline, opts.ticks, opts.lean, opts.budget, opts.stock, opts.drift, opts);
       if (!fix || !fix.ok) continue;
-      sol.live = fix.rows.map((u, i) => ({c:{type:u.type, weapon:u.weapon, armor:u.armor,
+      sol.live = fix.rows.map((u, i) => ({c:{type:u.type, weapon:u.weapon, armor:u.armor, wait: waitOf(u),
         bits: troopBits(u)}, size:u.size, lost: fix.v.lost[i] ?? 0}));
       sol.troops = fix.rows.reduce((s, u) => s + u.size, 0);
       sol.upfront = solveCosts(fix.rows).total;
@@ -12414,9 +12487,10 @@ async function runSolver(){
 }
 
 /* ---- output ------------------------------------------------------- */
+/* a stack the solver held back comes out as a reinforcement, waiting as long as it did */
 function solRows(sol, training){
-  return sol.live.map(l => ({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
-                             size:l.size, training}));
+  return sol.live.map(l => Object.assign({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
+                             size:l.size, training}, packWait({reserve: l.c.wait || 0})));
 }
 
 /* tick-by-tick trace of a plan that takes more than one exchange */
@@ -12480,6 +12554,7 @@ function renderSolutions(out, opts, bonus, secs){
         ${buildSprite(u.type, u.weapon, u.armor, true, {size:u.size, training:u.training, side: opts.side})}
         ${cardGear(u.weapon, u.armor)}
         <div class="mono" style="margin-top:4px;font-size:15px"><b>${u.size.toLocaleString("en-US")}</b></div>
+        ${waitOf(u) ? `<div class="small sol-reinf">Reinforcement · added tick ${waitOf(u) + 1}</div>` : ""}
         <div class="small muted mono">${money(troopBits(u) * u.size)}
           ${(sol.live[k].lost || 0) ? `<br><span style="color:var(--atk)">−${sol.live[k].lost.toLocaleString("en-US")} lost</span>`
                                     : `<br><span style="color:var(--good)">none lost</span>`}</div>
@@ -12492,9 +12567,9 @@ function renderSolutions(out, opts, bonus, secs){
           <span class="bits" style="font-size:15px">${money(sol.metric)}</span>
           <span class="small muted">${esc(goalName)}</span>
           ${leaning && sol.score != null
-            ? `<span class="small muted" title="What this force cost the search once the nation's lean was applied">leaned ${money(sol.score)}</span>` : ""}
-          ${sol.verified ? `<span class="badge badge-info" title="Replayed through the full battle engine">verified</span>` : ""}
-          ${(sol.ticks || 1) > 1 ? `<span class="badge badge-warning" title="Ticks fought">${sol.ticks} ticks</span>` : ""}
+            ? `<span class="small muted">leaned ${money(sol.score)}</span>` : ""}
+          ${sol.verified ? `<span class="badge badge-info">verified</span>` : ""}
+          ${(sol.ticks || 1) > 1 ? `<span class="badge badge-warning">${sol.ticks} ticks</span>` : ""}
           <span class="spacer"></span>
           <span class="small muted">${sol.troops.toLocaleString("en-US")} troops ·
             ${sol.wipes ? `enemy wiped${(sol.ticks || 1) > 1 ? ` on tick ${sol.ticks}` : ""}`
@@ -12512,7 +12587,7 @@ function renderSolutions(out, opts, bonus, secs){
             <span class="cost-val bits">${money(c.gearBits + c.craftBits)}</span></div>
           <div class="cost-row"><span class="cost-label">Raw resources</span>
             <span class="cost-val">${resChips(c.rawRes)}</span></div>
-          ${Object.keys(opts.stock || {}).length && !opts.raws ? `<div class="cost-row" title="What the weapons and armour call for, parts as parts — the numbers the equipment limits are held to">
+          ${Object.keys(opts.stock || {}).length && !opts.raws ? `<div class="cost-row">
             <span class="cost-label">Equipment parts</span>
             <span class="cost-val">${resChips(c.gearRes)}</span></div>` : ""}
           <div class="cost-row"><span class="cost-label">Upkeep / 12 h</span>
@@ -12858,7 +12933,6 @@ function setHorsewife(name){
   if (!HORSEWIVES.includes(name)) return "";
   const f = document.createElement("iframe");
   f.id = "horsewife";
-  f.title = name;
   f.setAttribute("aria-hidden", "true");
   f.tabIndex = -1;
   f.src = "https://browser.pony.house/ponies-iframe.html#allowDemoController=false&allowDoubleClickControl=false"
@@ -13688,7 +13762,7 @@ const gsResvOf = k => gs.resvOn ? Math.floor(gsNum(gs.resv[k])) : 0;
 const gsEl   = id => document.getElementById(id);
 
 const gsIcon = k => k === "bits"
-  ? `<span class="gs-bit" title="Bits">${BIT}</span>` : resIcon(k);
+  ? `<span class="gs-bit">${BIT}</span>` : resIcon(k);
 const gsName = k => k === "bits" ? "Bits" : (RESOURCES[k]?.name || k);
 const gsFmt  = n => (Math.round(n * 100) / 100).toLocaleString("en-US");
 const gsVal  = v => v ? gsFmt(v) : "";
@@ -13714,7 +13788,7 @@ function gsCommas(el){
 
 function gsInputs(boxId, bucket, keys){
   const auto = bucket in GS_SIDE && !gs.manual[GS_SIDE[bucket]];
-  gsEl(boxId).innerHTML = keys.map(k=>`<label class="gs-in" title="${esc(gsName(k))}">${gsIcon(k)}
+  gsEl(boxId).innerHTML = keys.map(k=>`<label class="gs-in">${gsIcon(k)}
       <input type="text" inputmode="decimal" autocomplete="off" data-gs-bucket="${bucket}" data-gs-key="${k}"
         value="${gsVal(auto ? gsProdFor(bucket, k) : gs[bucket][k])}" placeholder="0"${auto ? " readonly tabindex=\"-1\"" : ""}></label>`).join("");
 }
@@ -13733,8 +13807,7 @@ function gsProdCol(bucket){
         <summary>${gsAllyPicked(side)}</summary>
         <div class="gs-dd-menu"><div class="gs-dd-allies">${by.map(a => `<label class="gs-ally${a.id ? "" : " loose"}"><input type="checkbox"
           data-gs-ally="${side}" value="${a.id}"${gs.ally[side].includes(a.id) ? " checked" : ""}><span class="nm">${esc(a.name)}</span>
-          <span class="n" title="${a.n} nation${a.n === 1 ? "" : "s"}${
-          a.idle ? `, besides ${a.idle} in stasis and left out` : ""}">${a.n}</span></label>`).join("")}</div>
+          <span class="n">${a.n}</span></label>`).join("")}</div>
           <div class="gs-dd-nats"><input type="search" data-gs-nfind="${side}" value="${esc(gsNFind[side])}"
             placeholder="Add nations: search names, rulers, alliances…" autocomplete="off" spellcheck="false">
             <div class="gs-nlist" id="gsNats${Side}"></div></div></div></details>`;
@@ -13781,7 +13854,7 @@ function gsAllyPicked(side){
   if (!on.length && !loose.length) return `<span class="picked none">Pick alliances or nations…</span>`;
   const n = on.reduce((t, a) => t + a.n, 0) + loose.length;
   const names = on.map(a => a.name).concat(loose.map(x => x.name)).join(", ");
-  return `<span class="picked" title="${esc(names)}">${esc(names)}</span><span class="tot">${n} nation${n === 1 ? "" : "s"}</span>`;
+  return `<span class="picked">${esc(names)}</span><span class="tot">${n} nation${n === 1 ? "" : "s"}</span>`;
 }
 
 /* a war tick's worth of each side's production, under its column */
@@ -13973,7 +14046,7 @@ function gsUpkeepHTML(b){
 function gsUnitHTML(raw){
   const u = Object.assign({}, raw, {weapon: raw.weapon || "ScroungedWeapons", armor: raw.armor || "ScroungedArmor"});
   const n = gsNum(u.size);
-  const gear = k => `<span class="g${SCROUNGED[k] ? " none" : ""}" title="${esc(label(k))}">${gearImg(k)}<span class="gn">${esc(gsShort(k))}</span></span>`;
+  const gear = k => `<span class="g${SCROUNGED[k] ? " none" : ""}">${gearImg(k)}<span class="gn">${esc(gsShort(k))}</span></span>`;
   return `<div class="slip-u" ${tipAttrs(u.type, u.weapon, u.armor, n, u.training ?? 0)}>
       <div class="slip-u1"><span class="q">${n.toLocaleString("en-US")}</span><span class="nm">${esc(u.type)}</span>
         <span class="tr">T${clampInt(u.training ?? 0, TRAIN_MIN, TRAIN_UNCAPPED)}</span></div>
@@ -13982,7 +14055,7 @@ function gsUnitHTML(raw){
 
 /* what an army's instructions raise or re-equip, under its units */
 function gsInsHTML(u){
-  const gear = (k, keep) => `<span class="g${keep || SCROUNGED[k] ? " none" : ""}" title="${esc(label(k))}">${gearImg(k)}<span class="gn">${esc(gsShort(k))}</span></span>`;
+  const gear = (k, keep) => `<span class="g${keep || SCROUNGED[k] ? " none" : ""}">${gearImg(k)}<span class="gn">${esc(gsShort(k))}</span></span>`;
   return `<div class="slip-u slip-u-ins" ${tipAttrs(u.type, u.weapon, u.armor, u.size, u.training, u.fid)}>
       <div class="slip-u1"><span class="q">${u.kind === "raise" ? "+" : ""}${u.size.toLocaleString("en-US")}</span><span class="nm">${esc(u.type)}</span>
         <span class="tr">${u.kind === "raise" ? "raised" : "swapped"} · tick ${u.tick}</span></div>
@@ -14699,7 +14772,7 @@ function asBr(k, n, who){
   const twTxt = tw == null ? "" : tw < .1 ? "&lt;0.1" : tw < 100 ? String(Math.round(tw * 10) / 10) : Math.round(tw).toLocaleString("en-US");
   const tip = [pc == null ? "" : !isFinite(pc) ? "None stockpiled" : `${p}% of our stockpile`,
     tw == null ? "" : `about ${twTxt} turns of ${us ? "our" : "their"} production`].filter(Boolean).join(" · ");
-  return `<span class="as-br${pc > 100 ? " over" : ""}" title="${tip.replace(/&lt;/g, "<")}">(${
+  return `<span class="as-br${pc > 100 ? " over" : ""}">(${
     [pc == null ? "" : `<b>${p}</b>%`, tw == null ? "" : `<b>~${twTxt}</b>TW`].filter(Boolean).join(" ")})</span>`;
 }
 
@@ -14708,22 +14781,21 @@ function asBr(k, n, who){
    Losing less is the good side of a loss; keeping more is the good side of the rest */
 function asRow(k, a, d, lossy, lab){
   const ic = k === "troops" ? `<span class="as-tr">troops</span>` : gsIcon(k);
-  const full = n => k === "bits" && n >= 1000 ? ` title="${money(n)}"` : "";
   const diff = p=>{
     const mine = p === "attacker" ? a : d, theirs = p === "attacker" ? d : a;
     const v = lossy ? theirs - mine : mine - theirs;
     const cls = v > 0 ? "up" : v < 0 ? "down" : "";
-    return `<span class="as-d ${cls}" data-p="${p}"${full(Math.abs(v))}>${v > 0 ? "+" : v < 0 ? "−" : "±"}${asNum(k, Math.abs(v))}</span>`;
+    return `<span class="as-d ${cls}" data-p="${p}">${v > 0 ? "+" : v < 0 ? "−" : "±"}${asNum(k, Math.abs(v))}</span>`;
   };
   /* the brackets change hands with the perspective, as the differences do */
   const br = (n, isAtk) => lossy ? ["attacker", "defender"].map(p =>
     `<span class="as-pb" data-p="${p}">${asBr(k, n, (p === "attacker") === isAtk ? "us" : "them")}</span>`).join("") : "";
   return `<div class="as-row">
-      <span class="as-a${lab ? " as-lab" : ""}">${lab ? lab + `<span class="as-v">${br(a, true)} <span${full(a)}>${asNum(k, a)}</span></span>`
-        : `<span class="as-v">${br(a, true)}</span>${ic}<span class="as-v"${full(a)}>${asNum(k, a)}</span>`}</span>
+      <span class="as-a${lab ? " as-lab" : ""}">${lab ? lab + `<span class="as-v">${br(a, true)} <span>${asNum(k, a)}</span></span>`
+        : `<span class="as-v">${br(a, true)}</span>${ic}<span class="as-v">${asNum(k, a)}</span>`}</span>
       <span class="as-tl">~</span>
-      <span class="as-b">${lab ? `<span class="as-v"><span${full(d)}>${asNum(k, d)}</span> ${br(d, false)}</span>`
-        : `<span class="as-v"${full(d)}>${asNum(k, d)}</span>${ic}<span class="as-v">${br(d, false)}</span>`}</span>
+      <span class="as-b">${lab ? `<span class="as-v"><span>${asNum(k, d)}</span> ${br(d, false)}</span>`
+        : `<span class="as-v">${asNum(k, d)}</span>${ic}<span class="as-v">${br(d, false)}</span>`}</span>
     </div>
     <div class="as-diff">${diff("attacker")}${diff("defender")}</div>`;
 }
@@ -14803,7 +14875,7 @@ const asArmyHTML = (key, a, d) => `<details class="as-army" data-as-army="${esc(
 function asTotal(names, fights){
   const sum = (s, w) => asMerge(fights.map(f => f[s][w]));
   const battles = names.map((n, i) => asRow("troops", fights[i].atk.lost.troops, fights[i].def.lost.troops, true,
-    `<span class="as-bl" title="${esc(n)}">${esc(n)}</span>`)).join("");
+    `<span class="as-bl">${esc(n)}</span>`)).join("");
   return `<div class="slip as-slip as-big${asFold(AS_TOTAL)}" data-fold="${esc(AS_TOTAL)}" data-persp="${asPersp(AS_TOTAL)}">
       <div class="slip-name">Total</div>
       <div class="slip-meta">${names.length} battle${names.length === 1 ? "" : "s"}</div>
@@ -15019,8 +15091,8 @@ const libStackList = units => units.length ? `<div class="lib-stks"
     style="--nw:${Math.max(...units.map(u => money(u.size).length))}ch">${units.map(u => {
   const w = waitOf(u), bare = SCROUNGED[u.weapon] && SCROUNGED[u.armor];
   return `<div class="lib-stk"><span class="n">${money(u.size)}</span>${gearImg(u.weapon)}${gearImg(u.armor)}
-    <span class="g" title="${esc(u.type)}">${bare ? esc(u.type) : `${esc(libGear(u.weapon))} + ${esc(libGear(u.armor))}`}</span>
-    <span class="t">${w ? `<span class="w" title="Held back as a reinforcement">R${w}</span> ` : ""}T${u.training}</span></div>`;
+    <span class="g">${bare ? esc(u.type) : `${esc(libGear(u.weapon))} + ${esc(libGear(u.armor))}`}</span>
+    <span class="t">${w ? `<span class="w">R${w}</span> ` : ""}T${u.training}</span></div>`;
 }).join("")}</div>` : `<div class="small muted">No units.</div>`;
 
 const libKV = (k, v, cls = "v") => `<div class="lib-kv"><span>${k}</span><span class="${cls}">${v}</span></div>`;
@@ -15096,7 +15168,7 @@ function libRender(){
   const ncol = cols.length + 3;
   /* a column header sorts by it, biggest first, then smallest first, then back to the dragged order */
   const sort = lib.sort && (lib.sort.key === "bits" || cols.includes(lib.sort.key)) ? lib.sort : null;
-  const sh = (key, inner, title) => `<th class="lib-sh${sort?.key === key ? " on" : ""}" data-lib-sort="${key}" title="${esc(title)}: click to sort">${
+  const sh = (key, inner, title) => `<th class="lib-sh${sort?.key === key ? " on" : ""}" data-lib-sort="${key}">${
     inner}${sort?.key === key ? `<i class="lib-arw">${sort.dir < 0 ? "▼" : "▲"}</i>` : ""}</th>`;
   const head = `<thead><tr><th class="lib-nh"><span>Name</span><input type="search" id="libSearch" placeholder="search"
       value="${esc(libSearch)}" spellcheck="false" aria-label="Search presets"></th>${resView
@@ -15120,7 +15192,7 @@ function libRender(){
     const {vals, bits} = data.get(n), st = inStasis(n), c = libInk(n);
     return `<tr class="lib-row${n === lib.sel ? " sel" : ""}${st ? " stasis" : ""}${c ? " tint" : ""}" data-lib-name="${esc(n)}"
         draggable="true"${c ? ` style="--c:${c}"` : ""}>
-      <td class="lib-n" title="${esc(n)}"><span class="lib-dot"></span><span class="lib-name">${esc(n)}</span><button
+      <td class="lib-n"><span class="lib-dot"></span><span class="lib-name">${esc(n)}</span><button
         type="button" class="lib-ib lib-st" data-lib-stasis="${esc(n)}" aria-label="${st
           ? "In stasis: out of every dropdown. Click to bring it back" : "Put in stasis: kept here, but out of every dropdown"}">${
           iconSvg(st ? "stasisOn" : "stasis")}</button></td>
@@ -15154,7 +15226,6 @@ function libRender(){
   const nst = names.filter(inStasis).length;
   /* the stasis count is on every folder, so the bar keeps to the total */
   libEl("libCount").textContent = `${names.length} preset${names.length === 1 ? "" : "s"}`;
-  libEl("libCount").title = nst ? `${nst} in stasis` : "";
   libEl("libDetail").innerHTML = libDetailHTML(armies);
   libPeek = "";
   libScaler();
@@ -15559,12 +15630,12 @@ function libTypeBar(units){
   const h = libHeads(units), n = troopTotal(units) || 1, on = LIB_FOES.filter(T => h[T]);
   let at = 0;
   return `<div class="lib-tbar">${on.map(T => `<span style="flex:${h[T]};background:${LIB_FOE_COL[T]}"
-      title="${T} ${money(h[T])}"></span>`).join("")}</div>
+      ></span>`).join("")}</div>
     <div class="lib-tleg">${on.map(T => {
       const mid = (at + h[T] / 2) / n;
       at += h[T];
       return `<i class="lib-tline" style="left:${(mid * 100).toFixed(2)}%;background:${LIB_FOE_COL[T]}"></i><span class="lib-tl"
-        data-mid="${mid}" style="color:${LIB_FOE_INK[T]}" title="${T}">${money(h[T])} · ${Math.round(h[T] / n * 100)}%</span>`;
+        data-mid="${mid}" style="color:${LIB_FOE_INK[T]}">${money(h[T])} · ${Math.round(h[T] / n * 100)}%</span>`;
     }).join("")}</div>`;
 }
 
@@ -15608,8 +15679,7 @@ function libMwRows(units){
 function libSimRow(T, M){
   const ds = M ? T.map((t, j) => t ? Math.abs(M[j] / t - 1) : 0) : null;
   const sim = ds ? Math.max(0, 1 - ds.reduce((a, b) => a + b, 0) / ds.length) : null;
-  return `<tr class="lib-sim"><th>Similarity rating</th><td colspan="${LIB_FOES.length}"${ds ? ` title="Figures ${(ds.reduce((a, b) =>
-      a + b, 0) / ds.length * 100).toFixed(1)}% off on average, ${(Math.max(...ds) * 100).toFixed(1)}% at the most"` : ""}>
+  return `<tr class="lib-sim"><th>Similarity rating</th><td colspan="${LIB_FOES.length}">
     <div class="lib-simrow"><div class="lib-simbar"><span style="width:${sim == null ? 0 : (sim * 100).toFixed(1)}%;background-size:${
       sim ? (100 / sim).toFixed(1) : 100}% 100%"></span></div>
     <b>${sim == null ? "—" : (sim * 100).toFixed(1) + "%"}</b></div></td></tr>`;
@@ -15672,11 +15742,11 @@ function libMullRender(){
         `<th><button type="button" class="lib-foe${libMullOff()[t] ? " out" : ""}" data-lib-foe="${t}" aria-label="${t}: ${libMullOff()[t]
           ? "left out of mulligans. Click to let them in" : "used in mulligans. Click to leave them out"}"><img class="gear-img"
           src="${esc(gearImgSrc(g, true))}" alt="${t}"></button></th>`).join("")}</tr></thead>
-      <tbody>${LIB_LINES.map(([name, what], r) => `<tr><th title="${esc(what)}">${name}</th>${LIB_FOES.map((F, i) => {
+      <tbody>${LIB_LINES.map(([name, what], r) => `<tr><th>${name}</th>${LIB_FOES.map((F, i) => {
         const j = r * LIB_FOES.length + i;
         if (!M) return `<td style="color:${LIB_FOE_INK[F]}">${money(T[j])}</td>`;
         const d = T[j] ? M[j] / T[j] - 1 : 0, off = Math.abs(d) > tol + 1e-9;
-        return `<td style="color:${LIB_FOE_INK[F]}" title="${d >= 0 ? "+" : "−"}${(Math.abs(d) * 100).toFixed(1)}%">${
+        return `<td style="color:${LIB_FOE_INK[F]}">${
           money(T[j])} <span class="to">to</span> <span class="${off ? "off" : ""}">${money(M[j])}</span></td>`;
       }).join("")}</tr>`).join("")}${libSimRow(T, M)}</tbody></table>`;
     const a = libMwRows(units), b = libMull ? libMwRows(libMull.units) : null;
@@ -15713,7 +15783,7 @@ async function libMulligan(){
 /* ---- wiring ---- */
 libEl("libBuds").innerHTML = LIB_BUDGET.map(r => `<div class="lib-bud">${resIcon(r)}<input type="number" min="0" step="1"
     data-lib-budget="${r}" placeholder="no cap" value="${esc(lib.budget[r] ?? "")}"
-    title="${RESOURCES[r].name} the army may eat in upkeep every 12 hours"><label class="lib-ela"><input type="checkbox"
+    ><label class="lib-ela"><input type="checkbox"
     data-lib-elastic="${r}"${lib.elastic[r] ? " checked" : ""}> Elastic</label></div>`).join("");
 
 const viewLib = libEl("viewLibrary");
@@ -15965,8 +16035,7 @@ const MG_REGIONS = [
 const mgRegion = nat => MG_REGIONS.find(r => r.re.test(nat?.region || "")) || null;
 const mgFace = (nat, name) => {
   const r = mgRegion(nat);
-  return `${r ? resIcon(r.res) : `<span class="mg-noic"></span>`}<span class="nm mg-c-${r ? r.cls : "none"}"${
-    nat?.region ? ` title="${esc(nat.region)}"` : ""}>${esc(name)}</span>`;
+  return `${r ? resIcon(r.res) : `<span class="mg-noic"></span>`}<span class="nm mg-c-${r ? r.cls : "none"}">${esc(name)}</span>`;
 };
 /* a net as the API has it, and whatever was added to it by hand */
 const mgNet = (p, k) => (mgNation(p.id)?.net[k] || 0) + (Number(p.adj[k]) || 0);
@@ -16099,29 +16168,28 @@ function mgBlock(p, i, t, names){
   if (nat) p.name = nat.name;
   const nets = MG_RES.map(k=>{
     const v = t.net[k], adj = Number(p.adj[k]) || 0, open = p.open[k] || adj;
-    return `<span class="mg-net" title="${esc(gsName(k))}: ${money(nat?.net[k] || 0)} a tick off the API${
-        adj ? `, ${mgSigned(adj)} by hand` : ""}">${resIcon(k)}
+    return `<span class="mg-net">${resIcon(k)}
       <span class="v${v < 0 ? " bad" : v > 0 ? " good" : ""}">${mgSigned(v)}</span>${open
         ? `<input type="text" inputmode="numeric" autocomplete="off" placeholder="±0" data-mg-f="adj:${i}:${k}"
-            value="${adj ? gsFmt(adj) : ""}" title="Add to or take off the net, e.g. -50">` : ""}
+            value="${adj ? gsFmt(adj) : ""}">` : ""}
       <button type="button" class="mg-plus${open ? " on" : ""}" data-mg-plus="${i}:${k}"
         aria-label="Add to or take off this net by hand">${open ? "±" : "+"}</button></span>`;
   }).join("");
   const opts = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
   const strip = (b, j) => `<div class="mg-strip">
       <span class="mg-tag">Army ${j + 1}/${t.plans.length}</span>
-      <span class="mg-pn" title="${esc(b.name)}">${esc(b.name)}<span class="n">${b.troops.toLocaleString("en-US")}</span></span>
-      <label class="mg-tw" title="War ticks of upkeep to send for this army; empty takes the default">TW
+      <span class="mg-pn">${esc(b.name)}<span class="n">${b.troops.toLocaleString("en-US")}</span></span>
+      <label class="mg-tw">TW
         <input type="text" inputmode="numeric" autocomplete="off" data-mg-f="ptw:${i}:${j}"
           value="${p.plans[j].tw || ""}" placeholder="${mg.tw}"></label>
       <span class="mg-ups"><span class="mg-kv"><i>${12 * b.tw}/h</i></span>${mgChips(b.up)}</span>
-      <span class="mg-kv" title="Satisfaction a turn"><i>Sat</i>${satCost(b.troops) ? "−" + satCost(b.troops).toLocaleString("en-US") : 0}</span>
-      <span class="mg-kv" title="What raising the army costs"><i>${BIT}</i>${money(b.c.hire)}${mgBitsCopy(b.c.hire)}</span>
+      <span class="mg-kv"><i>Sat</i>${satCost(b.troops) ? "−" + satCost(b.troops).toLocaleString("en-US") : 0}</span>
+      <span class="mg-kv"><i>${BIT}</i>${money(b.c.hire)}${mgBitsCopy(b.c.hire)}</span>
       <span class="mg-btns">
         <button type="button" class="bp-btn" data-mg-copy="${i}:${j}" aria-label="Copy the pretty plan, headed Army ${j + 1}/${t.plans.length}">${iconSvg("copy")}</button>
         <button type="button" class="bp-btn txt-btn u-copy u-human" aria-label="Copy the roster the way a person reads it"
           data-units-copy="${esc(rosterText(b.units)).replace(/\n/g, "&#10;")}">Human Copy</button>
-        <button type="button" class="bp-btn txt-btn u-copy u-builder" aria-label="Copy as army-builder commands" title="Shift+Click: no grouping"
+        <button type="button" class="bp-btn txt-btn u-copy u-builder" aria-label="Copy as army-builder commands"
           data-units-copy="" data-builder="${keepBuilderRows(b.units)}">Builder Copy</button>
         <button type="button" class="bp-btn" data-mg-unplan="${i}:${j}" aria-label="Take this army off">${iconSvg("del")}</button>
       </span></div>`;
@@ -16130,12 +16198,12 @@ function mgBlock(p, i, t, names){
       <span class="mg-pn">${t.plans.length} arm${t.plans.length === 1 ? "y" : "ies"}<span class="n">${t.troops.toLocaleString("en-US")}</span></span>
       <span></span>
       <span class="mg-ups">${mgChips(t.need)}</span>
-      <span class="mg-kv" title="Satisfaction a turn, every army together"><i>Sat</i>${satCost(t.troops) ? "−" + satCost(t.troops).toLocaleString("en-US") : 0}</span>
-      <span class="mg-kv" title="What raising every army costs"><i>${BIT}</i>${money(t.hire)}${mgBitsCopy(t.hire)}</span>
+      <span class="mg-kv"><i>Sat</i>${satCost(t.troops) ? "−" + satCost(t.troops).toLocaleString("en-US") : 0}</span>
+      <span class="mg-kv"><i>${BIT}</i>${money(t.hire)}${mgBitsCopy(t.hire)}</span>
       <span class="mg-btns">
         <button type="button" class="bp-btn" data-mg-copy="${i}:t" aria-label="Copy the total: sat, raise and upkeep, nets and all">${iconSvg("copy")}</button>
         ${t.plans.length ? `<button type="button" class="bp-btn txt-btn u-copy u-builder" data-mg-build="${i}"
-          aria-label="Copy every army as army-builder commands, each grouped on its own" title="Shift+Click: no grouping">Builder Copy</button>` : ""}
+          aria-label="Copy every army as army-builder commands, each grouped on its own">Builder Copy</button>` : ""}
       </span></div>` : "";
   return `<div class="panel mg-p">
     <div class="mg-ph">
@@ -16150,8 +16218,7 @@ function mgBlock(p, i, t, names){
     </div>
     <div class="mg-body">
       <div class="mg-row"><span class="mg-lab">Nets / tick</span>${nets}
-        <span class="mg-eat" title="${p.own ? "What the nets come to over the default war ticks: short is sent, spare pays toward the armies"
-          : "What the nets run short of over the default war ticks, six ticks to a war tick"}">${mgChips(t.eat)}<span
+        <span class="mg-eat">${mgChips(t.eat)}<span
           class="mg-ticks">${GS_TICKS * t.twN} ticks</span></span>
       </div>
       ${mgStockRow(p, i, t)}
@@ -16185,7 +16252,7 @@ function mgDealsHTML(calcs){
       (MG_RES.some(k => t.spend[k]) ? row("nets", "Stockpile", Object.fromEntries(MG_RES.map(k => [k, -(t.spend[k] || 0)]))) : "") +
       row("ntot", "Total", t.need);
   }).join("");
-  return `<h3>Deals<span class="mg-dlim" title="The most of each resource one deal can carry: 10,000, and 1 more for every 100,000 bits">Deal limit is <b>${money(lim)}</b></span></h3>
+  return `<h3>Deals<span class="mg-dlim">Deal limit is <b>${money(lim)}</b></span></h3>
     ${mg.players.length ? `<div class="mg-deals-wrap"><table class="mg-deals">
       <thead><tr><th></th>${MG_RES.map(k => `<th>${resIcon(k)} ${esc(gsName(k))}</th>`).join("")}<th>Deals</th></tr></thead>
       <tbody>${body}${row("grand", "Everyone", grand)}</tbody></table></div>`
@@ -16205,7 +16272,7 @@ function mgRender(){
   if (document.activeElement !== mgEl("mgBits")) mgEl("mgBits").value = mg.bits ? money(mg.bits) : "";
   if (document.activeElement !== mgEl("mgTw")) mgEl("mgTw").value = mg.tw;
   mgEl("mgLimit").innerHTML = `<span>Deal limit is <b>${money(mgLimit())}</b></span>` +
-    `<span title="50,000, and 1 more for every 100,000 bits">Market limit is <b>${money(mgMarketLimit())}</b></span>`;
+    `<span>Market limit is <b>${money(mgMarketLimit())}</b></span>`;
   mgEl("mgPlayers").innerHTML = mg.players.length ? mg.players.map((p, i) => mgBlock(p, i, calcs[i], names)).join("")
     : `<div class="panel mg-empty">Look top right</div>`;
   mgEl("mgDeals").innerHTML = mgDealsHTML(calcs);
