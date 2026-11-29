@@ -3213,7 +3213,7 @@ const TYPE_NUMS = [1,2,3,4,5];
 
 const WEAPON_IDS = {ScroungedWeapons:0,"PRC-E6":1,"PRC-E7":2,"PRC-E8":3,ACFU:4,ATFU:5,APFU:6,AUFU:7,
   K9P:8,"ELBO-GRS":9,"Chem-LightBattery":10,PropWash:11,SteamBucket:12,CanopyLights:13,
-  LongStand:14,LongWeight:15,GridSquares:16,Shoreline:17,WaterHammer:18,WaterlineEraser:19};
+  LongStand:14,LongWeight:15,GridSquares:16,Shoreline:17,WaterHammer:18,WaterlineEraser:19,AXFU:20};
 
 const ARMOR_IDS = {ScroungedArmor:0,Barding:1,Bigdog:2,Nope:3,Trundle:4,Shepherd:5,Ohno:6,Titan:7,
   Cooler:8,Wonder:9,Griffin:10,Dragon:11,Hornshield:12,Librarian:13,Shining:14,D2A:15,
@@ -3222,7 +3222,7 @@ const ARMOR_IDS = {ScroungedArmor:0,Barding:1,Bigdog:2,Nope:3,Trundle:4,Shepherd
 // Which weapons/armor each unit type may equip (from bindDropdownsInner)
 const LOADOUTS = {
   Alicorns:{weapons:["ScroungedWeapons"], armor:["ScroungedArmor"]},
-  Cavalry:{weapons:["ScroungedWeapons","PRC-E6","PRC-E7","PRC-E8","ACFU","ATFU","APFU","AUFU"],
+  Cavalry:{weapons:["ScroungedWeapons","PRC-E6","PRC-E7","PRC-E8","ACFU","ATFU","APFU","AUFU","AXFU"],
            armor:["ScroungedArmor","Barding","Bigdog","Nope"]},
   Tanks:{weapons:["ScroungedWeapons","K9P","ELBO-GRS","Chem-LightBattery"],
          armor:["ScroungedArmor","Trundle","Shepherd","Ohno","Titan"]},
@@ -3285,6 +3285,7 @@ let WEAPON_DEFS = {
   "ATFU":              {cavalry:1.00, tanks:1.50, pegasi:1.00, unicorns:1.00, naval:1.00},
   "APFU":              {cavalry:1.00, tanks:1.00, pegasi:1.50, unicorns:1.00, naval:1.00},
   "AUFU":              {cavalry:1.00, tanks:1.00, pegasi:1.00, unicorns:1.50, naval:1.00},
+  "AXFU":              {cavalry:1.50, tanks:1.00, pegasi:1.00, unicorns:1.50, naval:1.00},
   "K9P":               {cavalry:1.30, tanks:1.10, pegasi:1.10, unicorns:1.10, naval:1.10},
   "ELBO-GRS":          {cavalry:1.20, tanks:1.40, pegasi:1.20, unicorns:1.20, naval:1.20},
   "Chem-LightBattery": {cavalry:1.25, tanks:1.25, pegasi:1.25, unicorns:1.70, naval:1.25},
@@ -3387,6 +3388,7 @@ const WEAPON_COST = {
   APFU:               {bits:50000,  res:{copper:8, machinery:1, plastics:1}},
   ATFU:               {bits:50000,  res:{copper:8, machinery:1, tungsten:1}},
   AUFU:               {bits:50000,  res:{copper:8, machinery:1, precision:1}},
+  AXFU:               {bits:0,      res:{}},
   K9P:                {bits:50000,  res:{copper:15}},
   "ELBO-GRS":         {bits:60000,  res:{copper:15, machinery:2}},
   "Chem-LightBattery":{bits:70000,  res:{copper:15, precision:1}},
@@ -4005,9 +4007,13 @@ const SCROUNGED = {ScroungedWeapons:1, ScroungedArmor:1};
 /* The running order the Units list and the spreadsheet column both follow:
    a type's headcount, then that type's weapons, then its armor. Every entry
    is one line of the spreadsheet copy, zeroes included, so the column is
-   always the same length and each pile lands in the same row. */
+   always the same length and each pile lands in the same row. The sheet
+   has no row for gear newer than it (SHEET_SKIP), so that is left out. */
+const SHEET_SKIP = {AXFU:1};
+/* gear the game will not build: it is never on a build line or a to-build list */
+const NO_BUILD = {AXFU:1};
 const UNIT_ORDER = [
-  {type:"Cavalry",  gear:["PRC-E6","PRC-E7","PRC-E8","ACFU","APFU","ATFU","AUFU",
+  {type:"Cavalry",  gear:["PRC-E6","PRC-E7","PRC-E8","ACFU","APFU","ATFU","AUFU","AXFU",
                           "Barding","Bigdog","Nope"]},
   {type:"Tanks",    gear:["K9P","ELBO-GRS","Chem-LightBattery",
                           "Trundle","Shepherd","Ohno","Titan"]},
@@ -4041,7 +4047,7 @@ function sheetText(rows){
   const out = [];
   UNIT_ORDER.forEach(g=>{
     out.push(head[g.type] || 0);
-    g.gear.forEach(k => out.push(gear[k] || 0));
+    g.gear.forEach(k => { if (!SHEET_SKIP[k]) out.push(gear[k] || 0); });
   });
   return out.join("\n");
 }
@@ -4208,7 +4214,7 @@ function builderGearText(rows){
     noW: u.noW || u.freeWeap, noA: u.noA || u.freeArm})));
   const items = [];
   UNIT_ORDER.forEach(g => g.gear.forEach(k=>{
-    if (gear[k] > 0) items.push(`${bq(label(k))}:${gear[k]}`);
+    if (gear[k] > 0 && !NO_BUILD[k]) items.push(`${bq(label(k))}:${gear[k]}`);
   }));
   return items.length ? `build ${items.join(" ")}` : "";
 }
@@ -6101,8 +6107,13 @@ const CODE_DIGIT = new Map([...CODE_ALPHA].map((c, i) => [c, BigInt(i)]));
 /* every legal loadout, in an order that must never be reshuffled — the
    index into this list IS the type, the weapon and the armour */
 const KIT_TYPES = ["Cavalry","Tanks","Pegasi","Unicorns","Naval","Alicorns"];
+/* weapons newer than the code ride as an older stand-in, the closest one,
+   with a "%" line after the unit names saying which units really carry
+   them (see encodeGearLine) — so adding one never moves a kit index */
+const KIT_STANDIN = {AXFU:"ACFU"};
+const GEAR_EXTRA = Object.keys(KIT_STANDIN);     // index + 1 is its digit in the "%" line
 const KITS = [];
-KIT_TYPES.forEach(t => LOADOUTS[t].weapons.forEach(w =>
+KIT_TYPES.forEach(t => LOADOUTS[t].weapons.filter(w => !KIT_STANDIN[w]).forEach(w =>
   LOADOUTS[t].armor.forEach(a => KITS.push([t, w, a]))));
 const KIT_AT  = new Map(KITS.map((k, i) => [k.join("|"), i]));
 const R_KIT   = BigInt(KITS.length);      // 109 loadouts
@@ -6140,11 +6151,27 @@ function unb62(s){
 /* gear that does not belong to the type falls back to that type's first
    loadout rather than poisoning the whole code */
 function kitIndex(u){
-  let i = KIT_AT.get([u.type, u.weapon, u.armor].join("|"));
+  let i = KIT_AT.get([u.type, KIT_STANDIN[u.weapon] || u.weapon, u.armor].join("|"));
   if (i !== undefined) return i;
   const set = LOADOUTS[u.type];
   if (set) i = KIT_AT.get([u.type, set.weapons[0], set.armor[0]].join("|"));
   return i === undefined ? 0 : i;
+}
+
+/* "%", then one character a unit, CODE_ALPHA[0] for none, else 1 + its
+   index in GEAR_EXTRA, the trailing zeros dropped. A page that predates the
+   line skips it and reads the stand-in. */
+function encodeGearLine(units){
+  const g = units.map(u => GEAR_EXTRA.indexOf(u.weapon) + 1);
+  while (g.length && !g[g.length - 1]) g.pop();
+  return g.length ? "%" + g.map(x => CODE_ALPHA[x]).join("") : "";
+}
+function decodeGearLine(line, units){
+  if (!/^%[0-9A-Za-z]+$/.test(line || "")) return;
+  [...line.slice(1)].forEach((ch, i) => {
+    const u = units[i], w = GEAR_EXTRA[CODE_ALPHA.indexOf(ch) - 1];
+    if (u && w && KIT_STANDIN[w] === u.weapon && LOADOUTS[u.type]?.weapons.includes(w)) u.weapon = w;
+  });
 }
 
 function sizeParts(n){
@@ -6174,8 +6201,9 @@ function encodeArmy(units, barracks){
    as one base-62 number. A leading 1 byte keeps any zero bytes. */
 function encodeNames(units){
   const names = units.map(u => String(u.name || "").replace(/\s+/g, " ").trim());
-  const ex = encodeExempt(units);
+  const ex = encodeExempt(units), gl = encodeGearLine(units);
   if (ex) names.push(ex);
+  if (gl) names.push(gl);                // after the exemptions, which older pages look for first
   if (!names.some(Boolean)) return "";
   let v = 1n;
   for (const b of new TextEncoder().encode(names.join("\n"))) v = v * 256n + BigInt(b);
@@ -6275,6 +6303,7 @@ function decodeArmy(code){
       if (units[i] && n.trim()) units[i].name = n.trim().slice(0, 50);
     });
     decodeExempt(lines[units.length], units);       // the line past the last unit
+    lines.slice(units.length).forEach(l => decodeGearLine(l, units));
   }
   if (brk !== undefined) units.barracks = clampInt(brk, TRAIN_MIN, TRAIN_UNCAPPED);   // rides on the list, not in it
   /* an older code under a Barracks past 20 had every level past 20 cut to
@@ -13925,7 +13954,7 @@ function gsGearTotalsHTML(comps){
     if (k && !SCROUNGED[k]) need[k] = (need[k] || 0) + gsNum(u.size);
   })));
   const haveOf = k => gs.gearAll ? 0 : gsResvOf(k);
-  const kept = GS_GEAR.filter(k => need[k] > 0);
+  const kept = GS_GEAR.filter(k => need[k] > 0 && !NO_BUILD[k]);
   const rows = kept.map(k=>{
     const have = haveOf(k);
     const build = Math.max(0, need[k] - have);
@@ -13943,7 +13972,7 @@ function gsGearTotalsHTML(comps){
   }).join("\n");
   /* the builder's build line for the lot — less what the reserves already
      hold, unless the box says to build everything */
-  const items = GS_GEAR.map(k=>{
+  const items = GS_GEAR.filter(k => !NO_BUILD[k]).map(k=>{
     const n = Math.max(0, (need[k] || 0) - haveOf(k));
     return n > 0 ? `${bq(label(k))}:${n}` : "";
   }).filter(Boolean);
