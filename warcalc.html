@@ -2934,9 +2934,9 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
             aria-label="Weapons the solver may not use">Ban gear</button>
           <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
         </div>
-        <label class="solve-reinf" title="Let the solver hold stacks back as reinforcements. Only matters with more than one tick allowed">
+        <label class="solve-reinf">
           <input type="checkbox" id="solveReinf"> Use reinforcements</label>
-        <label class="solve-reinf solve-reinf-max" title="The most ticks the solver may hold a stack back">Reinforcement delay cap
+        <label class="solve-reinf solve-reinf-max">Reinforcement delay cap
           <input type="number" id="solveReinfMax" min="1" max="29" value="5"></label>
       </div>
     </div>
@@ -12556,7 +12556,7 @@ function renderSolutions(out, opts, bonus, secs){
         ${buildSprite(u.type, u.weapon, u.armor, true, {size:u.size, training:u.training, side: opts.side})}
         ${cardGear(u.weapon, u.armor)}
         <div class="mono" style="margin-top:4px;font-size:15px"><b>${u.size.toLocaleString("en-US")}</b></div>
-        ${waitOf(u) ? `<div class="small sol-reinf" title="Held back as a reinforcement">Reinforcement · joins tick ${waitOf(u) + 1}</div>` : ""}
+        ${waitOf(u) ? `<div class="small sol-reinf">Reinforcement · joins tick ${waitOf(u) + 1}</div>` : ""}
         <div class="small muted mono">${money(troopBits(u) * u.size)}
           ${(sol.live[k].lost || 0) ? `<br><span style="color:var(--atk)">−${sol.live[k].lost.toLocaleString("en-US")} lost</span>`
                                     : `<br><span style="color:var(--good)">none lost</span>`}</div>
