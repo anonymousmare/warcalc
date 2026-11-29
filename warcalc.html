@@ -5613,9 +5613,9 @@ function chainBattles(atkRows, defRows, bonus, drift = trainDrift(), orders = nu
 
     /* a peek goes on to its tick whatever happens before it */
     if (orders?.peek > t + 1) continue;
-    /* a side down to nobody is wiped, unless it still has reinforcements to come */
-    if ((!atkLeft && !atkDue.some(u => waitOf(u) > t)) ||
-        (!defLeft && !defDue.some(u => waitOf(u) > t))){ stop = "wipe"; break; }
+    /* attackers down to nobody are wiped, unless they still have reinforcements
+       to come; defenders have to hold the field every tick, so theirs cannot save them */
+    if ((!atkLeft && !atkDue.some(u => waitOf(u) > t)) || !defLeft){ stop = "wipe"; break; }
     /* every later tick repeats it, unless the training still has somewhere to go,
        reinforcements are still to come, or the instructions changed something
        this tick or have a tick of their own still ahead */
@@ -5755,9 +5755,11 @@ function renderChain(){
   if (!lastResult) return "";
   /* reinforcements ride along; chainBattles drops each in, fresh, on its tick */
   const atk0 = chainRows(lastResult.units, true).concat(lastReserves.attacker);
-  const def0 = chainRows(lastResult.units, false).concat(lastReserves.defender);
+  const defField = chainRows(lastResult.units, false);
+  const def0 = defField.concat(lastReserves.defender);
 
-  if (!atk0.length || !def0.length)
+  /* defenders wiped on tick 1 are beaten, whatever reinforcements they had coming */
+  if (!atk0.length || !defField.length)
     return `<div class="note chain-note">Nothing left to fight.</div>`;
 
   const run = chainBattles(atk0, def0, lastBonus, trainDrift(),
@@ -8313,8 +8315,10 @@ function ordBattle(atkAll, defAll, bonus, prog, drift = null, chain = true){
   const o = prog ? ordRun(prog, 1, atk, def, null) : {atk, def, notes: [], buys: [], links: [], changed: false};
   const r1 = simulate(o.atk, o.def, bonus);
   const a0 = chainRows(r1.units, true).concat(atkAll.filter(u => waitOf(u)));
-  const d0 = chainRows(r1.units, false).concat(defAll.filter(u => waitOf(u)));
-  const run = chain && a0.length && d0.length
+  const dField = chainRows(r1.units, false);
+  const d0 = dField.concat(defAll.filter(u => waitOf(u)));
+  /* defenders wiped on tick 1 are beaten, whatever reinforcements they had coming */
+  const run = chain && a0.length && dField.length
     ? chainBattles(a0, d0, bonus, drift, prog ? {prog, dmg: ordDmg(r1)} : null) : {ticks: [], stop: "", error: ""};
   return {o, r1, run,
           buys: o.buys.concat(...run.ticks.map(k => k.buys || [])),
@@ -9748,7 +9752,7 @@ function runAlloc(srcTypes, srcSizes, srcHits, dstSize, dstDam, MAT, stride, job
    enemy in one tick can still grind them down over several. Tracking losses is
    optional at one tick but mandatory beyond it — the next tick fires from
    whatever is left. */
-function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, ticks, drift){
+function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, ticks, drift, defOwn){
   const own = ownProfiles, foe = foeProfiles;
   const T = Math.max(1, ticks || 1);
   const losses = wantLosses || T > 1;
@@ -9811,6 +9815,9 @@ function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, t
     foeLate: late.length ? late : null,
     foeDue: late.reduce((s, r) => s + r.size, 0),
     ownArrive,
+    /* the defenders have to hold the field every tick: once everyone on it is
+       dead they are beaten, whatever reinforcements they had still to come */
+    ownHolds: !!defOwn, foeHolds: !defOwn,
     ownBuckets: prunePlan(bucketPlan(own), ownTypes, foePools.pools),
     ownPoolCache: ownPools,
     foePoolCache: foePools,
@@ -9927,8 +9934,8 @@ function trySizes(sizes, ctx, wantLog){
         ownLeft += ownSize[i];
       }
     } else for (let i = 0; i < K; i++) ownLeft += ownSize[i];
-    if (due) foeLeft += due;
-    if (ownDue) ownLeft += ownDue;
+    if (due && !(ctx.foeHolds && !foeLeft)) foeLeft += due;
+    if (ownDue && !(ctx.ownHolds && !ownLeft)) ownLeft += ownDue;
 
     ticksUsed = t;
     if (perTick) perTick.push({tick:t, foeKilled, ownKilled, foeLeft, ownLeft});
@@ -10057,7 +10064,7 @@ function claimMemo(K){
 
 function makeSolver(subset, foeProfiles, o){
   const ctx = makeContext(subset.map(c => c.p), foeProfiles, o.bonusOwn, o.bonusFoe,
-                          o.wantLosses, o.ticks, o.drift);
+                          o.wantLosses, o.ticks, o.drift, o.defOwn);
   const fctx = feasContext(ctx, o.goal);
   const bitsArr = subset.map(c => c.wbits);
   const K = subset.length;
@@ -10088,6 +10095,7 @@ function makeSolver(subset, foeProfiles, o){
     for (let j = 0; j < foeProfiles.length; j++){
       let best = 0;
       for (let i = 0; i < K; i++){ const v = subset[i].perHit[j]; if (v > best) best = v; }
+      if (!mustDie(foeProfiles[j], o)) continue;
       if (!(best > 0)){ needHits = Infinity; break; }
       const n = Math.ceil((foeProfiles[j].size - 1e-6) / best);
       needHits += n;
@@ -10256,6 +10264,10 @@ function makeSolver(subset, foeProfiles, o){
           simCount: () => sims, result: sz => trySizes(sz, ctx, true)};
 }
 
+/* whether an enemy stack has to be killed for a wipe: defenders' reinforcements
+   do not, since the defenders are beaten once the field is empty */
+const mustDie = (f, o) => !(f.arrive > 1) || !!o.defOwn;
+
 /* ---- seeds ---- */
 function seedSizes(subset, foeProfiles, o){
   const sizes = new Array(subset.length).fill(0);
@@ -10300,6 +10312,7 @@ function seedSizes(subset, foeProfiles, o){
   const there = f => f.arrive > 1 ? T - f.arrive + 1 : T;
   if (o.goal !== "survive"){                     // enough hits to kill each enemy stack
     for (let j = 0; j < foeProfiles.length; j++){
+      if (!mustDie(foeProfiles[j], o)) continue;
       const Tj = there(foeProfiles[j]);
       if (Tj < 1) return null;
       let best = -1, bestCost = Infinity, bestHits = 0;
@@ -10427,7 +10440,8 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
     bonusOwn, bonusFoe, ticks, budget: opts.budget || {}, stock: opts.stock || {}, drift: opts.drift || null,
     raws: !!opts.raws, gemLink: !!opts.gemLink,
     /* past one tick the losses drive the next tick, so they are never optional */
-    wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront"
+    wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront",
+    defOwn: opts.side === "defender"
   };
   const needKill = o.goal !== "survive";
 
@@ -10440,7 +10454,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
 
   if (needKill){
     const dead = [];
-    foeProfiles.forEach((f, j) => { if (!cands.some(c => c.perHit[j] > 0)) dead.push(j); });
+    foeProfiles.forEach((f, j) => { if (mustDie(f, o) && !cands.some(c => c.perHit[j] > 0)) dead.push(j); });
     if (dead.length){
       yield {done:true, error:"Some enemy stacks take zero damage from every allowed loadout, so they cannot be killed."};
       return;
@@ -10479,6 +10493,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
     if (needKill){
       let late = 0;
       for (let j = 0; j < foeProfiles.length; j++){
+        if (!mustDie(foeProfiles[j], o)) continue;
         let best = Infinity;
         for (const i of idxs) if (killRate[i][j] < best) best = killRate[i][j];
         if (best === Infinity) return Infinity;
@@ -10709,6 +10724,7 @@ function deepSizer(subset, foeProfiles, o){
   if (o.goal !== "survive"){
     let hits = 0, late = 0;
     for (let j = 0; j < foeProfiles.length; j++){
+      if (!mustDie(foeProfiles[j], o)) continue;
       let best = 0;
       for (let i = 0; i < K; i++) best = Math.max(best, subset[i].perHit[j] || 0);
       if (best > 0){
@@ -10802,7 +10818,8 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     goal: opts.goal, minSurvivors: Math.max(1, opts.minSurvivors || 1),
     bonusOwn, bonusFoe, ticks, budget: opts.budget || {}, stock: opts.stock || {}, drift: opts.drift || null,
     raws: !!opts.raws, gemLink: !!opts.gemLink,
-    wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront"
+    wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront",
+    defOwn: opts.side === "defender"
   };
   const needKill = o.goal !== "survive";
   const rng = mulberry32(0x5eed);
@@ -10813,7 +10830,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
      pure survival run keeps the loadouts that hit hard */
   cands = pruneCandsDeep(cands, o.wantLosses, needKill || ticks > 1, opts.maxCandidates || 32, limitsOn(o));
 
-  if (needKill && foeProfiles.some((f, j) => !cands.some(c => c.perHit[j] > 0))){
+  if (needKill && foeProfiles.some((f, j) => mustDie(f, o) && !cands.some(c => c.perHit[j] > 0))){
     yield {done:true, error:"Some enemy stacks take zero damage from every allowed loadout, so they cannot be killed."};
     return;
   }
@@ -10826,6 +10843,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     if (needKill){
       let late = 0;
       for (let j = 0; j < foeProfiles.length; j++){
+        if (!mustDie(foeProfiles[j], o)) continue;
         let best = Infinity;
         for (const i of idxs) if (killRate[i][j] < best) best = killRate[i][j];
         if (best === Infinity) return Infinity;
@@ -11214,7 +11232,8 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     goal: opts.goal, minSurvivors: Math.max(1, opts.minSurvivors || 1),
     bonusOwn, bonusFoe, ticks, budget: opts.budget || {}, stock: opts.stock || {}, drift: opts.drift || null,
     raws: !!opts.raws, gemLink: !!opts.gemLink,
-    wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront"
+    wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront",
+    defOwn: opts.side === "defender"
   };
   const needKill = o.goal !== "survive";
   const capsOn = limitsOn(o);
@@ -11236,7 +11255,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
   /* over several ticks killing them is how you live through it, so even a
      pure survival run keeps the loadouts that hit hard */
   const pool = ceLoadouts(all, o, needKill || ticks > 1);
-  if (needKill && foeProfiles.some((f, j) => !pool.some(c => c.perHit[j] > 0))){
+  if (needKill && foeProfiles.some((f, j) => mustDie(f, o) && !pool.some(c => c.perHit[j] > 0))){
     yield {done:true, error:"Some enemy stacks take zero damage from every allowed loadout, so they cannot be killed."};
     return;
   }
@@ -11267,6 +11286,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     if (!needKill) return 0;
     let lb = 0;
     for (let j = 0; j < foeProfiles.length; j++){
+      if (!mustDie(foeProfiles[j], o)) continue;
       let best = Infinity;
       for (const i of idxs) if (killRate[i][j] < best) best = killRate[i][j];
       if (best === Infinity) return Infinity;
@@ -11856,8 +11876,11 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
 
     own = own.map((u, i) => Object.assign({}, u, {size: ownUnits[i].remaining})).filter(u => u.size > 0);
     foe = foe.map((u, i) => Object.assign({}, u, {size: foeUnits[i].remaining})).filter(u => u.size > 0);
-    foeLeft += due;
-    left += ownDue;
+    /* the defenders have to hold the field every tick: once everyone on it
+       is dead they are beaten, whatever reinforcements they had still to come */
+    if (side === "defender"){ if (left) left += ownDue; }
+    else left += ownDue;
+    if (side === "defender" || foeLeft) foeLeft += due;
 
     used = t;
     log.push({tick:t, foeKilled, ownKilled, foeLeft, ownLeft:left});
@@ -12385,7 +12408,7 @@ async function runSolver(){
   if (foeRows.some(u => u.size < 1)){ alert("Every unit on the fixed side needs a size of at least 1."); return; }
   if (!opts.types.length){ alert("Allow at least one unit type."); return; }
   const lastIn = Math.max(0, ...foeRows.map(waitOf)) + 1;
-  if (opts.goal !== "survive" && opts.ticks < lastIn && lastIn > 1){
+  if (opts.side === "defender" && opts.goal !== "survive" && opts.ticks < lastIn && lastIn > 1){
     alert(`The ${foeSide}s' last reinforcements only join on tick ${lastIn}, so they cannot be wiped in ${opts.ticks} tick${opts.ticks === 1 ? "" : "s"}. Allow ${lastIn} ticks or more.`);
     return;
   }
@@ -14659,6 +14682,10 @@ function asFight(name, b, chain){
   const field = (all, t) => all.filter(u => u.left > 0 && t > u.reserve).sort((a, b) => a.reserve - b.reserve).map(u => Object.assign({}, u, {
     size: u.left, src: u, name: `${u.type}_${u.weapon}_${u.armor}_size_${u.left}_train_${u.training}`}));
   const standing = all => all.some(u => u.left > 0);
+  /* defenders have to hold the field every tick: once everyone there is dead
+     they are beaten, whatever reinforcements they had still to come */
+  const holding = (all, t) => all.some(u => u.left > 0 && t > u.reserve);
+  let defFell = false;
   /* upkeep is billed each war tick on everyone who starts it, whether or not they live through it */
   const upkeep = {atk: {}, def: {}};
   let ticks = 0, stop = "", error = "";
@@ -14673,7 +14700,8 @@ function asFight(name, b, chain){
     addDead(lost.atk, dA); addDead(lost.def, dD);
     r.invaders.forEach((u, i)=>{ A[i].src.lost += u.lost; A[i].src.left = u.remaining; });
     r.repellers.forEach((u, i)=>{ D[i].src.lost += u.lost; D[i].src.left = u.remaining; });
-    if (!standing(atkAll) || !standing(defAll)){ stop = "wipe"; break; }
+    if (!holding(defAll, t)) defFell = true;
+    if (!standing(atkAll) || defFell){ stop = "wipe"; break; }
     /* every later tick would repeat this one, unless reinforcements are still to come */
     const waiting = [...atkAll, ...defAll].some(u => u.reserve >= t);
     if (!dA.troops && !dD.troops && !waiting){ stop = "stall"; break; }
@@ -14688,7 +14716,7 @@ function asFight(name, b, chain){
   /* the army as it was built, reinforcements too, and what is left of it */
   const side = all => ({units: all, army: worth(all, u => u.size), kept: worth(all, u => u.left)});
   const out = {atk: side(atkAll), def: side(defAll), bonus, error, ticks, stop, chain,
-               wiped: {atk: !standing(atkAll), def: !standing(defAll)}};
+               wiped: {atk: !standing(atkAll), def: defFell || !standing(defAll)}};
   out.atk.lost = lost.atk; out.def.lost = lost.def;
   out.atk.upkeep = upkeep.atk; out.def.upkeep = upkeep.def;
   /* the march there: the whole attacking force, reinforcements too, eats a war tick's upkeep before the first blow */
