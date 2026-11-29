@@ -2824,7 +2824,11 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       </div>
       <div style="width:110px">
         <label for="solveTicks">Ticks allowed</label>
-        <input type="number" id="solveTicks" min="1" max="20" value="1">
+        <input type="number" id="solveTicks" min="1" max="30" value="1">
+      </div>
+      <div style="width:130px">
+        <label for="solveTime" title="How long the solver spends checking its answers against the full battle engine before it stops">Time allocated (s)</label>
+        <input type="number" id="solveTime" min="1" max="3600" value="20">
       </div>
     </div>
     <div class="solve-grid">
@@ -5466,7 +5470,7 @@ function applySurvivors(){
    write-up the battle above does — exchange log, casualties, survivors, deaths
    — plus the upkeep it costs, since maintenance is billed per 12 h on everyone
    who starts a tick whether or not they live through it. */
-const CHAIN_MAX = 10;
+const CHAIN_MAX = 29;          // further ticks after the first: 30 in all
 let lastBonus = "No";        // the defender bonus the shown battle was fought under
 let lastOrders = null;       // the advanced instructions it was fought under, or null for none
 /* the units held back from the shown battle; they join the survivors on tick 2,
@@ -12204,9 +12208,10 @@ function readSolveOpts(){
   const deep = document.getElementById("solveAlgo").value !== "classic";
   const table = deep ? DEEP_EFFORT : SOLVE_EFFORT;
   const eff = table[document.getElementById("solveEffort").value] || table.normal;
-  const ticks = clampInt(document.getElementById("solveTicks").value, 1, 20);
+  const ticks = clampInt(document.getElementById("solveTicks").value, 1, 30);
+  const checkMs = 1000 * clampInt(document.getElementById("solveTime").value || 20, 1, 3600);   // blank: 20 s
   return Object.assign({
-    side, goal, objective, ticks,
+    side, goal, objective, ticks, checkMs,
     types: solveTypeBoxes().filter(c => c.checked && !c.disabled).map(c => c.value),
     lean: readLean(),
     budget: readBudget(),
@@ -12294,7 +12299,7 @@ async function runSolver(){
     document.getElementById("solveBar").style.width = "97%";
     document.getElementById("solveMsg").textContent = "Checking the answers against the full battle engine…";
     await breathe();
-    const deadline = Date.now() + (opts.ticks > 1 ? 20000 : 12000);
+    const deadline = Date.now() + (opts.checkMs || 20000);   // "Time allocated (s)"
     const keep = [];
     for (const sol of last.results){
       if (Date.now() > deadline){
