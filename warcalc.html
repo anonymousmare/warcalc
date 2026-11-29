@@ -2570,7 +2570,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       <h2>Attackers</h2>
       <span class="badge badge-danger" id="atkCount">0</span>
       <label class="barracks" title="Training given to every new unit on this side">Barracks
-        <input type="number" min="0" max="20" value="0" data-barracks="attacker">
+        <input type="number" min="-20" max="20" value="0" data-barracks="attacker">
         <input type="checkbox" class="uncap" data-uncap="attacker"
                title="Uncap training: let Barracks and this side's units go past 20"></label>
       <span class="spacer"></span>
@@ -2607,7 +2607,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       <h2>Defenders</h2>
       <span class="badge badge-info" id="defCount">0</span>
       <label class="barracks" title="Training given to every new unit on this side">Barracks
-        <input type="number" min="0" max="20" value="0" data-barracks="defender">
+        <input type="number" min="-20" max="20" value="0" data-barracks="defender">
         <input type="checkbox" class="uncap" data-uncap="defender"
                title="Uncap training: let Barracks and this side's units go past 20"></label>
       <span class="spacer"></span>
@@ -2830,7 +2830,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <div class="solve-grid">
       <div style="width:96px">
         <label for="solveTrain">Your training</label>
-        <input type="number" id="solveTrain" min="0" max="9999" value="20">
+        <input type="number" id="solveTrain" min="-20" max="9999" value="20">
       </div>
       <div style="width:96px">
         <label for="solveStacks">Max stacks</label>
@@ -2961,7 +2961,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         </div>
         <div style="width:90px">
           <label for="ctrTrain">Training</label>
-          <input type="number" id="ctrTrain" min="0" max="9999" value="20">
+          <input type="number" id="ctrTrain" min="-20" max="9999" value="20">
         </div>
       </div>
     </div>
@@ -2973,7 +2973,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       </div>
       <div style="width:96px">
         <label for="ctrMyTrain">Your training</label>
-        <input type="number" id="ctrMyTrain" min="0" max="9999" value="20">
+        <input type="number" id="ctrMyTrain" min="-20" max="9999" value="20">
       </div>
       <div>
         <button class="btn btn-warning" id="btnCounter" style="padding:7px 18px;font-size:14px">Crunch</button>
@@ -3555,7 +3555,7 @@ function repaintSprites(side){
 function pickAttrs(type, weapon, armor, size, training){
   return `data-ctr-pick="1" data-pick-type="${esc(type)}" data-pick-weapon="${esc(weapon)}"
     data-pick-armor="${esc(armor)}" data-pick-size="${Math.max(1, Math.round(size) || 1)}"
-    data-pick-train="${clampInt(training, 0, TRAIN_UNCAPPED)}"`;
+    data-pick-train="${clampInt(training, TRAIN_MIN, TRAIN_UNCAPPED)}"`;
 }
 
 function spriteMissing(img){
@@ -3582,8 +3582,10 @@ function waitOf(u){
 }
 const packWait = u => { const w = waitOf(u); return w ? {reserve: w === 1 ? true : w} : {}; };
 
-/* training tops out at 20, unless the box beside that side's Barracks is ticked */
+/* training tops out at 20, unless the box beside that side's Barracks is ticked,
+   and bottoms out at TRAIN_MIN: it can go negative, as far as the codes can write */
 const TRAIN_UNCAPPED = 9999;
+const TRAIN_MIN = -20;
 const uncapBox = side => document.querySelector(`[data-uncap="${side}"]`);
 const trainCap = side => uncapBox(side)?.checked ? TRAIN_UNCAPPED : 20;
 function setUncap(side, on){
@@ -3606,20 +3608,21 @@ document.querySelectorAll("[data-uncap]").forEach(box=>box.addEventListener("cha
 
 /* the Barracks box beside each side's count: the training a new row starts at */
 const barracksOf = side =>
-  clampInt(document.querySelector(`[data-barracks="${side}"]`)?.value, 0, trainCap(side));
+  clampInt(document.querySelector(`[data-barracks="${side}"]`)?.value, TRAIN_MIN, trainCap(side));
 /* a Barracks level that came in with an import or a preset; anything that is
    not a level leaves the box as it is */
 function setBarracks(side, n){
   const el = document.querySelector(`[data-barracks="${side}"]`);
   if (!el || n == null || n === "" || isNaN(parseInt(n, 10))) return;
   uncapFor(side, n);
-  el.value = clampInt(n, 0, trainCap(side));
+  el.value = clampInt(n, TRAIN_MIN, trainCap(side));
   scheduleSave();
 }
 document.querySelectorAll("[data-barracks]").forEach(el=>{
   const side = el.dataset.barracks;
-  el.addEventListener("input", ()=>{ const cap = trainCap(side); if (el.value !== "" && +el.value > cap) el.value = cap; scheduleSave(); });
-  el.addEventListener("change", ()=>{ el.value = clampInt(el.value, 0, trainCap(side)); scheduleSave(); });
+  el.addEventListener("input", ()=>{ const cap = trainCap(side); if (el.value !== "" && +el.value > cap) el.value = cap;
+    else if (el.value !== "" && +el.value < TRAIN_MIN) el.value = TRAIN_MIN; scheduleSave(); });
+  el.addEventListener("change", ()=>{ el.value = clampInt(el.value, TRAIN_MIN, trainCap(side)); scheduleSave(); });
 });
 
 /* every force on the list has an id the advanced instructions call it by:
@@ -3677,8 +3680,8 @@ function makeRow(side, data){
     <td class="col-weapon"><select class="weapon"><option value="">—</option></select></td>
     <td class="col-armor"><select class="armor"><option value="">—</option></select></td>
     <td class="col-size"><input type="number" class="size" min="1" value="${data?.size ?? 1}"></td>
-    <td class="col-train"><input type="number" class="training" min="0" max="${trainCap(side)}"
-      value="${clampInt(data?.training ?? barracksOf(side), 0, trainCap(side))}"></td>
+    <td class="col-train"><input type="number" class="training" min="${TRAIN_MIN}" max="${trainCap(side)}"
+      value="${clampInt(data?.training ?? barracksOf(side), TRAIN_MIN, trainCap(side))}"></td>
     <td class="col-del"><button class="btn btn-danger btn-xs del" aria-label="Remove unit">×</button></td>`;
 
   const typeSel = tr.querySelector(".type");
@@ -3692,9 +3695,10 @@ function makeRow(side, data){
   trIn.addEventListener("input", ()=>{
     const cap = trainCap(side);                                      // training tops out at 20
     if (trIn.value !== "" && +trIn.value > cap) trIn.value = cap;    // unless uncapped
+    else if (trIn.value !== "" && +trIn.value < TRAIN_MIN) trIn.value = TRAIN_MIN;
     paintRow(tr);
   });
-  trIn.addEventListener("change", ()=>{ trIn.value = clampInt(trIn.value, 0, trainCap(side)); paintRow(tr); });
+  trIn.addEventListener("change", ()=>{ trIn.value = clampInt(trIn.value, TRAIN_MIN, trainCap(side)); paintRow(tr); });
   tr.querySelector(".uname").addEventListener("input", refreshCosts);
   tr.querySelector(".size").addEventListener("input", ()=>paintRow(tr));
   tr.querySelector(".del").addEventListener("click", ()=>{ tr.remove(); refreshCounts(); });
@@ -4483,7 +4487,7 @@ function readSide(side){
     const weapon = tr.querySelector(".weapon").value || "ScroungedWeapons";
     const armor = tr.querySelector(".armor").value || "ScroungedArmor";
     const size = parseInt(tr.querySelector(".size").value,10) || 0;
-    const training = clampInt(tr.querySelector(".training").value, 0, trainCap(side));
+    const training = clampInt(tr.querySelector(".training").value, TRAIN_MIN, trainCap(side));
     const nick = tr.querySelector(".uname").value.trim();
     out.push({type, weapon, armor, size, training, nick, reserve: +tr.dataset.wait || 0,
       freeHire: tr.dataset.freeHire === "1", freeWeap: tr.dataset.freeWeap === "1",
@@ -5492,12 +5496,12 @@ const driftDue = (d, n) => !!d && n > d.skip && (n - 1 - d.skip) % d.every === 0
    Raising stops at 20 even on an uncapped side; a unit already past it keeps its training */
 function driftShift(atk, def, drift){
   const RAISE_CAP = 20, own = drift.side === "attacker" ? atk : def;
-  const can = own.some(u => !u.reserve && (drift.step < 0 ? u.training > 0 : u.training < RAISE_CAP));
+  const can = own.some(u => !u.reserve && (drift.step < 0 ? u.training > TRAIN_MIN : u.training < RAISE_CAP));
   if (!can) return {atk, def, moved: 0, train: null};
   const span = rows => { const tr = rows.filter(u => !u.reserve).map(u => u.training);
                          return [Math.min(...tr), Math.max(...tr)]; };
   const shift = rows => rows.map(u => u.reserve ? u : Object.assign({}, u,
-    {training: drift.step < 0 ? Math.max(0, u.training + drift.step)
+    {training: drift.step < 0 ? Math.max(TRAIN_MIN, u.training + drift.step)
               : Math.max(u.training, Math.min(RAISE_CAP, u.training + drift.step))}));
   const moved = shift(own);
   return {atk: drift.side === "attacker" ? moved : atk, def: drift.side === "attacker" ? def : moved,
@@ -5528,7 +5532,7 @@ function chainBattles(atkRows, defRows, bonus, drift = trainDrift(), orders = nu
   const RAISE_CAP = 20;
   /* reinforcements keep the training they came with */
   const drifting = () => (drift.side === "attacker" ? atk : def)
-    .some(u => !u.reserve && (drift.step < 0 ? u.training > 0 : u.training < RAISE_CAP));
+    .some(u => !u.reserve && (drift.step < 0 ? u.training > TRAIN_MIN : u.training < RAISE_CAP));
   let prevDmg = orders?.dmg || null;
 
   for (let t = 1; t <= CHAIN_MAX; t++){
@@ -6103,7 +6107,7 @@ KIT_TYPES.forEach(t => LOADOUTS[t].weapons.forEach(w =>
 const KIT_AT  = new Map(KITS.map((k, i) => [k.join("|"), i]));
 const R_KIT   = BigInt(KITS.length);      // 109 loadouts
 const R_TRAIN = 21n;                      // training 0 … 20
-const R_TRAIN_WIDE = BigInt(TRAIN_UNCAPPED + 1);   // training 0 … 9999, the wide form
+const R_TRAIN_WIDE = BigInt(TRAIN_UNCAPPED + 1);   // training 20 … 9999, the wide form (0 … 19 are -1 … -20)
 const R_CLASS = 4n;                       // which size bracket
 
 /* four size brackets, cheapest first, because most units are small */
@@ -6160,7 +6164,7 @@ function encodeArmy(units, barracks){
   while (waves.length > 1 && !waves[waves.length - 1].length) waves.pop();
   return waves.map(r => encodeStacks(r, barracks)).join("_")
        + encodeNames(waves.flat())       // the exemptions ride in here too
-       + (barracks == null ? "" : "~" + clampInt(barracks, 0, TRAIN_UNCAPPED))    // the side's Barracks level
+       + (barracks == null ? "" : "~" + clampInt(barracks, TRAIN_MIN, TRAIN_UNCAPPED))    // the side's Barracks level
        + (units?.orders ? "!" + ordToCode(units.orders) : "");                    // its advanced instructions
 }
 
@@ -6231,11 +6235,13 @@ function encodeStacks(units, barracks){
   for (let i = (units || []).length - 1; i >= 0; i--){
     const u = units[i];
     const {cls, off} = sizeParts(u.size);
-    const tr = Math.max(0, Math.min(TRAIN_UNCAPPED, parseInt(u.training, 10) || 0));
-    const wide = tr > 20 || (tr === 20 && brk > 20);
+    const tr = clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED);
+    /* a level below 0 goes wide too, in the slots 0 … 19 the wide form never
+       used: -1 as 0, -2 as 1 … -20 as 19 */
+    const wide = tr > 20 || tr < 0 || (tr === 20 && brk > 20);
     v = v * SIZE_CLASS[cls].radix + BigInt(off);
     v = v * R_CLASS + BigInt(cls);
-    v = v * (wide ? R_TRAIN_WIDE : R_TRAIN) + BigInt(tr);
+    v = v * (wide ? R_TRAIN_WIDE : R_TRAIN) + BigInt(tr < 0 ? -tr - 1 : tr);
     v = v * R_KIT   + BigInt(kitIndex(u));
     v = v * 2n + (wide ? 0n : 1n);   // "there is a unit here" — without it an army
   }                                  // of one all-zero unit would encode as nothing
@@ -6246,7 +6252,7 @@ function decodeArmy(code){
   const [main, ord, extra] = String(code).split("!");
   if (extra !== undefined || (ord !== undefined && !/^[0-9A-Za-z]+$/.test(ord))) throw new Error("not a code");
   const [body, brk, tail] = main.split("~");
-  if (tail !== undefined || (brk !== undefined && !/^\d{1,4}$/.test(brk))) throw new Error("not a code");
+  if (tail !== undefined || (brk !== undefined && !/^-?\d{1,4}$/.test(brk))) throw new Error("not a code");
   const [stacks, names, more] = body.split(".");
   if (more !== undefined) throw new Error("not a code");
   const [front, ...waves] = stacks.split("_");
@@ -6260,7 +6266,7 @@ function decodeArmy(code){
     });
     decodeExempt(lines[units.length], units);       // the line past the last unit
   }
-  if (brk !== undefined) units.barracks = clampInt(brk, 0, TRAIN_UNCAPPED);   // rides on the list, not in it
+  if (brk !== undefined) units.barracks = clampInt(brk, TRAIN_MIN, TRAIN_UNCAPPED);   // rides on the list, not in it
   /* an older code under a Barracks past 20 had every level past 20 cut to
      20 on the way out; the Barracks level is the best guess at what they were */
   let lifted = 0;
@@ -6282,8 +6288,11 @@ function decodeStacks(code){
     const kit = KITS[pop(R_KIT)];
     if (!kit) break;                           // malformed tail, stop there
     const [type, weapon, armor] = kit;
-    const training = pop(wide ? R_TRAIN_WIDE : R_TRAIN);
-    if (wide && training < 20) break;          // not something the wide form writes
+    let training = pop(wide ? R_TRAIN_WIDE : R_TRAIN);
+    if (wide && training < 20){                // the wide form's 0 … 19 are the levels below 0
+      training = -training - 1;
+      if (training < TRAIN_MIN) break;
+    }
     const cls = pop(R_CLASS);
     out.push(Object.assign({type, weapon, armor, training,
               size: SIZE_CLASS[cls].base + pop(SIZE_CLASS[cls].radix)},
@@ -6297,8 +6306,8 @@ const encodeBattle = (atk, def, bonus, brk) =>
   "+" + encodeArmy(atk, brk?.attacker) + (bonus === "No" ? "=" : "-") + encodeArmy(def, brk?.defender);
 const barracksBoth = () => ({attacker: barracksOf("attacker"), defender: barracksOf("defender")});
 
-const RE_ARMY_CODE   = /^(?=.)[0-9A-Za-z]*(_[0-9A-Za-z]+){0,4}(\.[0-9A-Za-z]+)?(~\d{1,4})?(![0-9A-Za-z]+)?$/;
-const RE_BATTLE_CODE = /^\+([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~\d{1,4})?(?:![0-9A-Za-z]+)?)([-=])([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~\d{1,4})?(?:![0-9A-Za-z]+)?)$/;
+const RE_ARMY_CODE   = /^(?=.)[0-9A-Za-z]*(_[0-9A-Za-z]+){0,4}(\.[0-9A-Za-z]+)?(~-?\d{1,4})?(![0-9A-Za-z]+)?$/;
+const RE_BATTLE_CODE = /^\+([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~-?\d{1,4})?(?:![0-9A-Za-z]+)?)([-=])([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~-?\d{1,4})?(?:![0-9A-Za-z]+)?)$/;
 
 /* null when the text is not a battle code at all */
 function decodeBattle(code){
@@ -6445,7 +6454,7 @@ function decodeCrunch(code){
 /* what the side actually trained to: one number, or null when the stacks
    disagree and there is no single answer to compare against */
 function trainingOf(units){
-  const seen = [...new Set((units || []).map(u => Math.max(0, parseInt(u.training, 10) || 0)))];
+  const seen = [...new Set((units || []).map(u => clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED)))];
   return {levels: seen.sort((a, b)=>a - b), one: seen.length === 1 ? seen[0] : null};
 }
 
@@ -6606,7 +6615,7 @@ function parsePresetJSON(text){
     weapon: String(u.weapon || "").trim(),
     armor: String(u.armor || "").trim(),
     size: Math.max(1, parseInt(u.size, 10) || 1),
-    training: Math.min(TRAIN_UNCAPPED, Math.max(0, parseInt(u.training, 10) || 0))
+    training: clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED)
   }, typeof u.name === "string" && u.name.trim() ? {name: u.name.trim().slice(0, 50)} : {},
      packWait(u));
   const units = a => (Array.isArray(a) ? a : []).filter(u => u && typeof u === "object").map(unit);
@@ -6727,7 +6736,7 @@ function parseLongForm(text){
                 size: parseInt(lines[i-1].split(":")[1].trim(),10),
                 training: parseInt(lines[i].split(":")[1].trim(),10)};
       }
-      unit.training = Math.min(TRAIN_UNCAPPED, Math.max(0, unit.training || 0));
+      unit.training = clampInt(unit.training, TRAIN_MIN, TRAIN_UNCAPPED);
       /* the line above the type is the unit's own name, as the game's
          army page copies out; group headings sit apart, each followed by
          an "Owned by" line, so they never land here. warcalc's own long
@@ -6874,7 +6883,7 @@ function reinfReadArmy(text){
 }
 
 const reinfUnit = u => ({type: u.type, weapon: u.weapon || "ScroungedWeapons", armor: u.armor || "ScroungedArmor",
-  size: Math.max(0, parseInt(u.size, 10) || 0), training: clampInt(u.training, 0, TRAIN_UNCAPPED),
+  size: Math.max(0, parseInt(u.size, 10) || 0), training: clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED),
   name: String(u.name || "").replace(/\s+/g, " ").trim()});
 
 /* y: the defenders left after the battle's first `ticks` ticks, reinforcements
@@ -7156,7 +7165,7 @@ let reinfBase = null;      // the plain comparison, for Revert
 function reinfIsLoaded(battle){
   const norm = l => (Array.isArray(l) ? l : []).filter(u => u && u.type).map(u => Object.assign({type: u.type,
     weapon: u.weapon || "ScroungedWeapons", armor: u.armor || "ScroungedArmor", size: parseInt(u.size, 10) || 0,
-    training: clampInt(u.training, 0, TRAIN_UNCAPPED)}, packWait(u)));
+    training: clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED)}, packWait(u)));
   const code = (a, d, bonus) => encodeBattle(norm(a), norm(d), bonus === "No" ? "No" : "Yes");
   return code(battle.attacker, battle.defender, battle.bonus)
      === code(packSide("attacker"), packSide("defender"), document.getElementById("defBonus").value);
@@ -7405,7 +7414,7 @@ function restoreAutosave(){
   if (s.uncap) ["attacker", "defender"].forEach(side=>setUncap(side, s.uncap[side]));
   if (s.barracks) ["attacker", "defender"].forEach(side=>{
     const el = document.querySelector(`[data-barracks="${side}"]`);
-    if (el) el.value = clampInt(s.barracks[side], 0, trainCap(side));
+    if (el) el.value = clampInt(s.barracks[side], TRAIN_MIN, trainCap(side));
   });
   setSide("attacker", s.attacker);
   setSide("defender", s.defender);
@@ -8136,7 +8145,7 @@ function ordRun(prog, tick, atk, def, prevDmg){
         const set = LOADOUTS[b.type], n = Math.max(0, Math.floor(+b.n) || 0);
         if (!set || !n) break;
         const fid = ordMadeFid(b, side);
-        const u = {type: b.type, size: n, training: clampInt(b.training, 0, trainCap(side)),
+        const u = {type: b.type, size: n, training: clampInt(b.training, TRAIN_MIN, trainCap(side)),
                    weapon: set.weapons.includes(b.weapon) ? b.weapon : set.weapons[0],
                    armor: set.armor.includes(b.armor) ? b.armor : set.armor[0]};
         const id = make(fid, u);
@@ -8383,7 +8392,7 @@ function setArmyBarracks(name, n, rename){
   const m = getArmyBarracks();
   if (rename !== undefined){ if (name in m) m[rename] = m[name]; delete m[name]; }
   else if (n == null) delete m[name];
-  else m[name] = clampInt(n, 0, TRAIN_UNCAPPED);
+  else m[name] = clampInt(n, TRAIN_MIN, TRAIN_UNCAPPED);
   store.set(LS_ABRK, m);
 }
 /* the levels for a set of army presets, for an export */
@@ -8972,7 +8981,7 @@ document.querySelectorAll("[data-tr-step]").forEach(b=>
     const side = b.dataset.trStep, step = +b.dataset.step;
     document.querySelectorAll(`#tbody${side === "attacker" ? "Attacker" : "Defender"} .training`)
       .forEach(el=>{
-        el.value = clampInt(+el.value + step, 0, trainCap(side));
+        el.value = clampInt(+el.value + step, TRAIN_MIN, trainCap(side));
         el.dispatchEvent(new Event("change"));
       });
   }));
@@ -9478,7 +9487,7 @@ function hitDamage(src, dst, bonus){
 function driftedTrain(tr, n, d){
   const c = n > d.skip ? Math.floor((n - 1 - d.skip) / d.every) + 1 : 0;
   if (!c) return tr;
-  return d.step < 0 ? Math.max(0, tr + c * d.step) : tr >= 20 ? tr : Math.min(20, tr + c * d.step);
+  return d.step < 0 ? Math.max(TRAIN_MIN, tr + c * d.step) : tr >= 20 ? tr : Math.min(20, tr + c * d.step);
 }
 /* a solver profile as it stands on tick n; `own` says which side it is on */
 function driftProfile(p, n, d, own){
@@ -12160,7 +12169,7 @@ function readSolveOpts(){
     budget: readBudget(),
     stock: readStock(),
     raws: stockRaw(), gemLink: gemLinked(),
-    training: clampInt(document.getElementById("solveTrain").value, 0, TRAIN_UNCAPPED),
+    training: clampInt(document.getElementById("solveTrain").value, TRAIN_MIN, TRAIN_UNCAPPED),
     maxStacks: clampInt(document.getElementById("solveStacks").value, 1, MAX_SOLVE_STACKS),
     minSurvivors: Math.max(1, clampInt(document.getElementById("solveSurv").value, 1, 1e9)),
     algo: ({classic: "classic", ce: "ce"})[document.getElementById("solveAlgo").value] || "deep",
@@ -13059,7 +13068,7 @@ function counterTarget(){
     weapon: ctrEl("ctrWeapon").value || "ScroungedWeapons",
     armor: ctrEl("ctrArmor").value || "ScroungedArmor",
     size: Math.max(1, clampInt(ctrEl("ctrSize").value, 1, 1e9)),
-    training: clampInt(ctrEl("ctrTrain").value, 0, TRAIN_UNCAPPED)
+    training: clampInt(ctrEl("ctrTrain").value, TRAIN_MIN, TRAIN_UNCAPPED)
   };
 }
 
@@ -13075,7 +13084,7 @@ function readCounterBase(){
     foe: counterTarget(),
     bonus: ctrEl("ctrBonus").value,
     bonusYes: ctrEl("ctrBonus").value === "Yes",
-    training: clampInt(ctrEl("ctrMyTrain").value, 0, TRAIN_UNCAPPED)
+    training: clampInt(ctrEl("ctrMyTrain").value, TRAIN_MIN, TRAIN_UNCAPPED)
   };
 }
 
@@ -13706,7 +13715,7 @@ function gsComps(){
 function gsExtras(units, packed){
   const list = (Array.isArray(units) ? units : []).filter(u => u && UNIT_COST[u.type] && gsNum(u.size) >= 1).map(u => ({
     type: u.type, weapon: u.weapon || "ScroungedWeapons", armor: u.armor || "ScroungedArmor",
-    size: Math.floor(gsNum(u.size)), training: clampInt(u.training, 0, TRAIN_UNCAPPED), reserve: waitOf(u)}));
+    size: Math.floor(gsNum(u.size)), training: clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED), reserve: waitOf(u)}));
   try{ return ordDry([], withFids(list, "defender"), {attacker: [], defender: ordUnpack(packed, "defender")}).buys; }
   catch(e){ return []; }
 }
@@ -13841,7 +13850,7 @@ function gsUnitHTML(raw){
   const gear = k => `<span class="g${SCROUNGED[k] ? " none" : ""}" title="${esc(label(k))}">${gearImg(k)}<span class="gn">${esc(gsShort(k))}</span></span>`;
   return `<div class="slip-u" ${tipAttrs(u.type, u.weapon, u.armor, n, u.training ?? 0)}>
       <div class="slip-u1"><span class="q">${n.toLocaleString("en-US")}</span><span class="nm">${esc(u.type)}</span>
-        <span class="tr">T${clampInt(u.training ?? 0, 0, TRAIN_UNCAPPED)}</span></div>
+        <span class="tr">T${clampInt(u.training ?? 0, TRAIN_MIN, TRAIN_UNCAPPED)}</span></div>
       <div class="slip-u2">${gear(u.weapon)}<span class="plus">+</span>${gear(u.armor)}</div></div>`;
 }
 
@@ -14429,7 +14438,7 @@ function asFight(name, b, chain){
     .filter(u => u && UNIT_COST[u.type] && gsNum(u.size) >= 1)
     .map(u=>{
       const weapon = u.weapon || "ScroungedWeapons", armor = u.armor || "ScroungedArmor";
-      const size = Math.floor(gsNum(u.size)), training = clampInt(u.training, 0, TRAIN_UNCAPPED);
+      const size = Math.floor(gsNum(u.size)), training = clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED);
       return {type: u.type, weapon, armor, size, training, nick: u.name || "", reserve: waitOf(u),
               left: size, lost: 0};
     });
@@ -14785,7 +14794,7 @@ const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
 const libStacks = units => (Array.isArray(units) ? units : [])
   .filter(u => u && UNIT_COST[u.type] && Math.floor(+u.size) >= 1)
   .map(u => Object.assign({}, u, {size: Math.floor(+u.size), weapon: u.weapon || "ScroungedWeapons",
-    armor: u.armor || "ScroungedArmor", training: clampInt(u.training, 0, TRAIN_UNCAPPED)}));
+    armor: u.armor || "ScroungedArmor", training: clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED)}));
 
 /* the smallest army in the same proportions, and how many times over the
    preset holds it. Sizes that share no factor (a stack of 86 beside one of
@@ -15843,7 +15852,7 @@ function mgPlan(x, armies, ords){
   const src = Array.isArray(armies[x.name]) ? armies[x.name] : [];
   const units = src.filter(u => u && UNIT_COST[u.type] && gsNum(u.size) >= 1).map(u => ({
     type: u.type, weapon: u.weapon || "ScroungedWeapons", armor: u.armor || "ScroungedArmor",
-    size: Math.floor(gsNum(u.size)), training: clampInt(u.training, 0, TRAIN_UNCAPPED), nick: u.name || "", reserve: waitOf(u)}));
+    size: Math.floor(gsNum(u.size)), training: clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED), nick: u.name || "", reserve: waitOf(u)}));
   const extra = ords[x.name] ? gsExtras(src, ords[x.name]) : [];
   const all = units.concat(extra), c = costsOf(all), tw = x.tw || mg.tw;
   const up = {};
