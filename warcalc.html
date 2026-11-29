@@ -2374,6 +2374,8 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 .solve-ban{display:inline-block;top:0}
 .solve-reinf{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12px;cursor:pointer}
 .solve-reinf input{margin:0}
+.solve-reinf-max{margin-left:8px;cursor:default}
+.solve-reinf-max input{width:48px;padding:1px 4px;height:22px}
 .sol-reinf{color:var(--warn);font-weight:600}
 .solve-ban #solveBanBtn.on{color:var(--atk);border-color:var(--atk)}
 .solve-ban-menu{left:0;right:auto;width:max-content;max-width:calc(100vw - 32px);padding:4px 6px}
@@ -2932,8 +2934,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
             aria-label="Weapons the solver may not use">Ban gear</button>
           <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
         </div>
-        <label class="solve-reinf" title="Let the solver hold stacks back as reinforcements, joining up to 3 ticks late. Only matters with more than one tick allowed">
+        <label class="solve-reinf" title="Let the solver hold stacks back as reinforcements. Only matters with more than one tick allowed">
           <input type="checkbox" id="solveReinf"> Use reinforcements</label>
+        <label class="solve-reinf solve-reinf-max" title="The most ticks the solver may hold a stack back">held back up to
+          <input type="number" id="solveReinfMax" min="1" max="29" value="5"> ticks</label>
       </div>
     </div>
     <div class="solve-grid">
@@ -9948,8 +9952,9 @@ function trySizes(sizes, ctx, wantLog){
 }
 
 /* ================= candidates ================= */
-/* how far back the solver may hold a stack when it is allowed reinforcements */
-const SOLVE_REINF_WAITS = 3;
+/* how far back the solver may hold a stack when it is allowed reinforcements,
+   unless the box beside the checkbox says otherwise */
+const SOLVE_REINF_WAITS = 5;
 /* one loadout, and how long it is held back, as a string */
 const candKey = c => `${c.type}|${c.weapon}|${c.armor}|${c.wait || 0}`;
 function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
@@ -9958,7 +9963,7 @@ function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
      or a few, so long as it still lands before the last tick allowed */
   const waits = [0];
   if (opts.reinf)
-    for (let w = 1; w <= Math.min(SOLVE_REINF_WAITS, (opts.ticks || 1) - 1); w++) waits.push(w);
+    for (let w = 1; w <= Math.min(opts.reinfMax || SOLVE_REINF_WAITS, (opts.ticks || 1) - 1); w++) waits.push(w);
   opts.types.forEach(type => {
     const set = LOADOUTS[type];
     if (!set) return;
@@ -12308,11 +12313,18 @@ function solveBanMenu(open){
 }
 
 /* whether the solver may hold its own stacks back as reinforcements, kept between visits */
-const LS_SOLVE_REINF = "warcalc.solverReinf";
+const LS_SOLVE_REINF = "warcalc.solverReinf", LS_SOLVE_REINF_MAX = "warcalc.solverReinfMax";
 {
   const box = document.getElementById("solveReinf");
   box.checked = store.get(LS_SOLVE_REINF, false) === true;
   box.addEventListener("change", () => store.set(LS_SOLVE_REINF, box.checked));
+  const max = document.getElementById("solveReinfMax");
+  const saved = store.get(LS_SOLVE_REINF_MAX, null);
+  if (saved != null) max.value = saved;
+  max.addEventListener("change", () => {
+    max.value = clampInt(max.value || SOLVE_REINF_WAITS, 1, 29);
+    store.set(LS_SOLVE_REINF_MAX, +max.value);
+  });
 }
 
 function readSolveOpts(){
@@ -12340,7 +12352,7 @@ function readSolveOpts(){
     minSurvivors: Math.max(1, clampInt(document.getElementById("solveSurv").value, 1, 1e9)),
     algo: ({classic: "classic", ce: "ce"})[document.getElementById("solveAlgo").value] || "deep",
     drift: solveDrift(side),
-    reinf,
+    reinf, reinfMax: clampInt(document.getElementById("solveReinfMax").value || SOLVE_REINF_WAITS, 1, 29),
     /* over several ticks armour earns its keep even on a pure wipe: a troop
        that lives through this tick fires again in the next one */
     useArmor: ticks > 1 || goal !== "wipe" || objective !== "upfront"
