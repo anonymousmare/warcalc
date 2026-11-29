@@ -2570,7 +2570,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       <h2>Attackers</h2>
       <span class="badge badge-danger" id="atkCount">0</span>
       <label class="barracks" title="Training given to every new unit on this side">Barracks
-        <input type="number" min="-20" max="20" value="0" data-barracks="attacker">
+        <input type="number" max="20" value="0" data-barracks="attacker">
         <input type="checkbox" class="uncap" data-uncap="attacker"
                title="Uncap training: let Barracks and this side's units go past 20"></label>
       <span class="spacer"></span>
@@ -2607,7 +2607,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       <h2>Defenders</h2>
       <span class="badge badge-info" id="defCount">0</span>
       <label class="barracks" title="Training given to every new unit on this side">Barracks
-        <input type="number" min="-20" max="20" value="0" data-barracks="defender">
+        <input type="number" max="20" value="0" data-barracks="defender">
         <input type="checkbox" class="uncap" data-uncap="defender"
                title="Uncap training: let Barracks and this side's units go past 20"></label>
       <span class="spacer"></span>
@@ -2830,7 +2830,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
     <div class="solve-grid">
       <div style="width:96px">
         <label for="solveTrain">Your training</label>
-        <input type="number" id="solveTrain" min="-20" max="9999" value="20">
+        <input type="number" id="solveTrain" max="9999" value="20">
       </div>
       <div style="width:96px">
         <label for="solveStacks">Max stacks</label>
@@ -2961,7 +2961,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         </div>
         <div style="width:90px">
           <label for="ctrTrain">Training</label>
-          <input type="number" id="ctrTrain" min="-20" max="9999" value="20">
+          <input type="number" id="ctrTrain" max="9999" value="20">
         </div>
       </div>
     </div>
@@ -2973,7 +2973,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
       </div>
       <div style="width:96px">
         <label for="ctrMyTrain">Your training</label>
-        <input type="number" id="ctrMyTrain" min="-20" max="9999" value="20">
+        <input type="number" id="ctrMyTrain" max="9999" value="20">
       </div>
       <div>
         <button class="btn btn-warning" id="btnCounter" style="padding:7px 18px;font-size:14px">Crunch</button>
@@ -3582,10 +3582,10 @@ function waitOf(u){
 }
 const packWait = u => { const w = waitOf(u); return w ? {reserve: w === 1 ? true : w} : {}; };
 
-/* training tops out at 20, unless the box beside that side's Barracks is ticked,
-   and bottoms out at TRAIN_MIN: it can go negative, as far as the codes can write */
+/* training tops out at 20, unless the box beside that side's Barracks is ticked.
+   It has no floor: TRAIN_MIN is only there to keep it a safe integer */
 const TRAIN_UNCAPPED = 9999;
-const TRAIN_MIN = -20;
+const TRAIN_MIN = -Number.MAX_SAFE_INTEGER;
 const uncapBox = side => document.querySelector(`[data-uncap="${side}"]`);
 const trainCap = side => uncapBox(side)?.checked ? TRAIN_UNCAPPED : 20;
 function setUncap(side, on){
@@ -3680,7 +3680,7 @@ function makeRow(side, data){
     <td class="col-weapon"><select class="weapon"><option value="">—</option></select></td>
     <td class="col-armor"><select class="armor"><option value="">—</option></select></td>
     <td class="col-size"><input type="number" class="size" min="1" value="${data?.size ?? 1}"></td>
-    <td class="col-train"><input type="number" class="training" min="${TRAIN_MIN}" max="${trainCap(side)}"
+    <td class="col-train"><input type="number" class="training" max="${trainCap(side)}"
       value="${clampInt(data?.training ?? barracksOf(side), TRAIN_MIN, trainCap(side))}"></td>
     <td class="col-del"><button class="btn btn-danger btn-xs del" aria-label="Remove unit">×</button></td>`;
 
@@ -6107,7 +6107,8 @@ KIT_TYPES.forEach(t => LOADOUTS[t].weapons.forEach(w =>
 const KIT_AT  = new Map(KITS.map((k, i) => [k.join("|"), i]));
 const R_KIT   = BigInt(KITS.length);      // 109 loadouts
 const R_TRAIN = 21n;                      // training 0 … 20
-const R_TRAIN_WIDE = BigInt(TRAIN_UNCAPPED + 1);   // training 20 … 9999, the wide form (0 … 19 are -1 … -20)
+const R_TRAIN_WIDE = BigInt(TRAIN_UNCAPPED + 1);   // training 20 … 9999, the wide form (0 … 19: below 0, see encodeStacks)
+const R_TRAIN_DEEP = 65536n;              // one 15-bit chunk of a level below -19, plus a "more" bit
 const R_CLASS = 4n;                       // which size bracket
 
 /* four size brackets, cheapest first, because most units are small */
@@ -6237,11 +6238,20 @@ function encodeStacks(units, barracks){
     const {cls, off} = sizeParts(u.size);
     const tr = clampInt(u.training, TRAIN_MIN, TRAIN_UNCAPPED);
     /* a level below 0 goes wide too, in the slots 0 … 19 the wide form never
-       used: -1 as 0, -2 as 1 … -20 as 19 */
+       used: -1 as 0, -2 as 1 … -19 as 18. Slot 19 is everything lower: it is
+       followed by how far below -20 the level sits, 15 bits a chunk, lowest
+       first, each chunk's low bit saying another one follows */
     const wide = tr > 20 || tr < 0 || (tr === 20 && brk > 20);
     v = v * SIZE_CLASS[cls].radix + BigInt(off);
     v = v * R_CLASS + BigInt(cls);
-    v = v * (wide ? R_TRAIN_WIDE : R_TRAIN) + BigInt(tr < 0 ? -tr - 1 : tr);
+    if (tr < -19){
+      let m = BigInt(-tr - 20);
+      const chunks = [];
+      do { chunks.push(m & 0x7fffn); m >>= 15n; } while (m > 0n);
+      for (let k = chunks.length - 1; k >= 0; k--)
+        v = v * R_TRAIN_DEEP + chunks[k] * 2n + (k < chunks.length - 1 ? 1n : 0n);
+    }
+    v = v * (wide ? R_TRAIN_WIDE : R_TRAIN) + BigInt(tr < -19 ? 19 : tr < 0 ? -tr - 1 : tr);
     v = v * R_KIT   + BigInt(kitIndex(u));
     v = v * 2n + (wide ? 0n : 1n);   // "there is a unit here" — without it an army
   }                                  // of one all-zero unit would encode as nothing
@@ -6252,7 +6262,7 @@ function decodeArmy(code){
   const [main, ord, extra] = String(code).split("!");
   if (extra !== undefined || (ord !== undefined && !/^[0-9A-Za-z]+$/.test(ord))) throw new Error("not a code");
   const [body, brk, tail] = main.split("~");
-  if (tail !== undefined || (brk !== undefined && !/^-?\d{1,4}$/.test(brk))) throw new Error("not a code");
+  if (tail !== undefined || (brk !== undefined && !/^(?:-\d{1,16}|\d{1,4})$/.test(brk))) throw new Error("not a code");
   const [stacks, names, more] = body.split(".");
   if (more !== undefined) throw new Error("not a code");
   const [front, ...waves] = stacks.split("_");
@@ -6289,8 +6299,12 @@ function decodeStacks(code){
     if (!kit) break;                           // malformed tail, stop there
     const [type, weapon, armor] = kit;
     let training = pop(wide ? R_TRAIN_WIDE : R_TRAIN);
-    if (wide && training < 20){                // the wide form's 0 … 19 are the levels below 0
-      training = -training - 1;
+    if (wide && training < 19) training = -training - 1;   // the wide form's 0 … 18 are -1 … -19
+    else if (wide && training === 19){                       // and 19 is -20 or lower
+      let m = 0n, k = 0n, d;
+      do { d = BigInt(pop(R_TRAIN_DEEP)); m += (d >> 1n) << (15n * k++); } while (d & 1n && k < 4n);
+      if (d & 1n) break;                                     // longer than any safe integer
+      training = -20 - Number(m);
       if (training < TRAIN_MIN) break;
     }
     const cls = pop(R_CLASS);
@@ -6306,8 +6320,8 @@ const encodeBattle = (atk, def, bonus, brk) =>
   "+" + encodeArmy(atk, brk?.attacker) + (bonus === "No" ? "=" : "-") + encodeArmy(def, brk?.defender);
 const barracksBoth = () => ({attacker: barracksOf("attacker"), defender: barracksOf("defender")});
 
-const RE_ARMY_CODE   = /^(?=.)[0-9A-Za-z]*(_[0-9A-Za-z]+){0,4}(\.[0-9A-Za-z]+)?(~-?\d{1,4})?(![0-9A-Za-z]+)?$/;
-const RE_BATTLE_CODE = /^\+([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~-?\d{1,4})?(?:![0-9A-Za-z]+)?)([-=])([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~-?\d{1,4})?(?:![0-9A-Za-z]+)?)$/;
+const RE_ARMY_CODE   = /^(?=.)[0-9A-Za-z]*(_[0-9A-Za-z]+){0,4}(\.[0-9A-Za-z]+)?(~(?:-\d{1,16}|\d{1,4}))?(![0-9A-Za-z]+)?$/;
+const RE_BATTLE_CODE = /^\+([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~(?:-\d{1,16}|\d{1,4}))?(?:![0-9A-Za-z]+)?)([-=])([0-9A-Za-z]*(?:_[0-9A-Za-z]+){0,4}(?:\.[0-9A-Za-z]+)?(?:~(?:-\d{1,16}|\d{1,4}))?(?:![0-9A-Za-z]+)?)$/;
 
 /* null when the text is not a battle code at all */
 function decodeBattle(code){
