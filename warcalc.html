@@ -12554,7 +12554,7 @@ function renderSolutions(out, opts, bonus, secs){
         ${buildSprite(u.type, u.weapon, u.armor, true, {size:u.size, training:u.training, side: opts.side})}
         ${cardGear(u.weapon, u.armor)}
         <div class="mono" style="margin-top:4px;font-size:15px"><b>${u.size.toLocaleString("en-US")}</b></div>
-        ${waitOf(u) ? `<div class="small sol-reinf">Reinforcement · joins tick ${waitOf(u) + 1}</div>` : ""}
+        ${waitOf(u) ? `<div class="small sol-reinf">Reinforcement · added tick ${waitOf(u) + 1}</div>` : ""}
         <div class="small muted mono">${money(troopBits(u) * u.size)}
           ${(sol.live[k].lost || 0) ? `<br><span style="color:var(--atk)">−${sol.live[k].lost.toLocaleString("en-US")} lost</span>`
                                     : `<br><span style="color:var(--good)">none lost</span>`}</div>
