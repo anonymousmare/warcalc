@@ -432,7 +432,7 @@ tbody tr{border-bottom:1px solid rgba(var(--lo),.35)}
 tbody tr:last-child{border-bottom:none}
 
 .force-table td{padding:6px 5px}
-.col-sprite{width:86px}
+.col-sprite{width:104px}
 .col-name{width:100px}
 .col-type{width:112px}
 .col-weapon{width:150px}
@@ -472,9 +472,8 @@ tbody tr:last-child{border-bottom:none}
 }
 .sprite-missing.sprite-lg{font-size:20px}
 
-/* the front-line / reinforcement switch: a bare - and + tucked above the
-   type selector, shown while the sprite or type cell is hovered, taking no
-   room so the row never grows */
+/* the cost exemptions: bare buttons tucked above the type selector, shown
+   while the sprite or type cell is hovered, taking no room so the row never grows */
 .force-table td.col-sprite,.force-table td.col-type{position:relative}
 .reinf-sw{position:absolute;left:5px;top:3px;display:flex;align-items:center;gap:3px;line-height:1;pointer-events:none}
 /* hidden, not removed, so an exemption left on keeps its own spot */
@@ -486,12 +485,10 @@ tbody tr:last-child{border-bottom:none}
   all:unset;pointer-events:auto;cursor:pointer;position:relative;width:12px;height:12px;opacity:.45;
   border-radius:50%;background:rgba(var(--grey-rgb),.14);font-size:0;color:var(--sw-ink);
 }
-/* the - and + are drawn as bars so they sit dead centre in the circle */
-.reinf-sw button::before,.reinf-sw button[data-reinf="1"]::after{
+.reinf-sw button::before{
   content:"";position:absolute;left:50%;top:50%;background:currentColor;
   width:6px;height:1.5px;transform:translate(-50%,-50%);
 }
-.reinf-sw button[data-reinf="1"]::after{width:1.5px;height:6px}
 /* the exemptions: $ leaves the raise cost off, the gun the weapon, the shield the armour */
 .reinf-sw button[data-ex="hire"]::before{content:"$";background:none;width:auto;height:auto;
   font:700 8.5px/1 var(--mono);}
@@ -516,20 +513,16 @@ tbody tr:last-child{border-bottom:none}
 }
 .tr-sw button[data-step="1"]::after{width:1.5px;height:6px}
 .tr-sw button:hover{opacity:1}
-/* a reinforcement sits out tick 1: drained of colour and tabbed in a touch.
-   Each further + holds it back another tick and draws another yellow line */
-tr.reserve .spriteSlot{display:block;transform:translateX(4px)}
+/* a reinforcement sits out tick 1: drained of colour, the number to its left
+   saying how many ticks it is held back */
+.sp-wrap{display:flex;align-items:center;gap:2px}
+.force-table input.wait{flex:none;width:18px;height:22px;padding:0;text-align:center;font:600 11px/1 var(--mono);
+  color:var(--text-dim);background:transparent;border-color:transparent;-moz-appearance:textfield;appearance:textfield}
+.force-table input.wait::-webkit-inner-spin-button,.force-table input.wait::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.force-table input.wait:is(:hover,:focus){border-color:var(--border-soft);background:var(--sunken)}
+.force-table tr:not(.reserve) input.wait:not(:hover,:focus){opacity:.35}
+tr.reserve input.wait{color:var(--gold);opacity:1;border-color:rgba(var(--gold-rgb),.45)}
 tr.reserve .spriteSlot .sprite{filter:grayscale(1);opacity:.8}
-tr.reserve td.col-sprite::before{
-  content:"";position:absolute;left:2px;top:8px;bottom:8px;width:2px;border-radius:1px;
-  background:rgba(var(--gold-rgb),.55);
-}
-tr.reserve[data-wait="2"] td.col-sprite::before{box-shadow:3px 0 0 rgba(var(--gold-rgb),.55)}
-tr.reserve[data-wait="3"] td.col-sprite::before{box-shadow:3px 0 0 rgba(var(--gold-rgb),.55),6px 0 0 rgba(var(--gold-rgb),.55)}
-tr.reserve[data-wait="4"] td.col-sprite::before{box-shadow:3px 0 0 rgba(var(--gold-rgb),.55),6px 0 0 rgba(var(--gold-rgb),.55),
-  9px 0 0 rgba(var(--gold-rgb),.55)}
-tr.reserve[data-wait="3"] .spriteSlot{transform:translateX(7px)}
-tr.reserve[data-wait="4"] .spriteSlot{transform:translateX(10px)}
 
 /* ---------- log ---------- */
 .log{
@@ -2380,9 +2373,14 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 /* the solver's weapon bans: the same menu, dropping from the left, a checkbox a weapon */
 .solve-ban{display:inline-block;top:0}
 .solve-ban #solveBanBtn.on{color:var(--atk);border-color:var(--atk)}
-.solve-ban-menu{left:0;right:auto;width:420px}
-.solve-ban-it{display:flex;align-items:center;gap:6px;height:22px;margin:0;padding:0 4px;border-radius:3px;
-  font:400 12px var(--font);color:var(--text);cursor:pointer;white-space:nowrap}
+.solve-ban-menu{left:0;right:auto;width:max-content;max-width:calc(100vw - 32px);padding:4px 6px}
+.solve-ban-row{display:flex;align-items:baseline;gap:6px;padding:2px 0}
+.solve-ban-row > b{flex:none;width:56px;font-size:11px;color:var(--text-dim);font-weight:600}
+.solve-ban-row > div{display:flex;flex-wrap:wrap;gap:0 2px;max-width:420px}
+.solve-ban-it{display:inline-flex;align-items:center;gap:3px;height:18px;margin:0;padding:0 4px 0 2px;border-radius:3px;
+  font:400 11px var(--font);color:var(--text);cursor:pointer;white-space:nowrap}
+.solve-ban-it .gear-img{height:14px;width:auto;max-width:22px;flex:none;object-fit:contain}
+.solve-ban-menu .lib-ban-foot{padding-top:3px;margin-top:2px;border-top:1px solid var(--border-soft)}
 .solve-ban-it:hover{background:rgba(var(--hi),.08)}
 .solve-ban-it input{margin:0;flex:none}
 .solve-ban-it span{overflow:hidden;text-overflow:ellipsis}
@@ -3693,13 +3691,11 @@ function makeRow(side, data){
   const typeOpts = ["Cavalry","Tanks","Pegasi","Unicorns","Naval","Alicorns"];
 
   tr.innerHTML = `
-    <td class="col-sprite"><span class="spriteSlot"></span></td>
+    <td class="col-sprite"><div class="sp-wrap"><input type="number" class="wait" min="0" max="${REINF_MAX}" value="0"
+      title="Reinforcement: how many ticks it is held back (0 = front line)" aria-label="Ticks held back"><span class="spriteSlot"></span></div></td>
     <td class="col-name"><input type="text" class="uname" maxlength="50" spellcheck="false"
       placeholder="—" value="${esc(data?.name ?? "")}"><span class="fid-tag">${fidPre(side)}${tr.dataset.fid}</span></td>
     <td class="col-type"><span class="reinf-sw">
-      <button type="button" data-reinf="0" aria-label="A tick sooner (front line)">−</button>
-      <button type="button" data-reinf="1" aria-label="Reinforcement — press again to hold it back another tick">+</button>
-      <span class="sw-div" aria-hidden="true"></span>
       <button type="button" class="ex" data-ex="hire" title="exempt raise cost" aria-label="exempt raise cost" aria-pressed="false">$</button>
       <button type="button" class="ex" data-ex="weap" title="exempt weapon cost" aria-label="exempt weapon cost" aria-pressed="false"></button>
       <button type="button" class="ex" data-ex="arm" title="exempt armor cost" aria-label="exempt armor cost" aria-pressed="false"></button>
@@ -3731,12 +3727,17 @@ function makeRow(side, data){
   tr.querySelector(".uname").addEventListener("input", refreshCosts);
   tr.querySelector(".size").addEventListener("input", ()=>paintRow(tr));
   tr.querySelector(".del").addEventListener("click", ()=>{ tr.remove(); refreshCounts(); });
-  tr.querySelectorAll("[data-reinf]").forEach(b=>b.addEventListener("click", ()=>{
+  const waitIn = tr.querySelector(".wait");
+  const waitSet = final => {
+    if (!final && waitIn.value === "") return;         // let the box be cleared while typing
     const was = +tr.dataset.wait || 0;
-    setReserve(tr, was + (b.dataset.reinf === "1" ? 1 : -1));
-    if (was !== +tr.dataset.wait) flagReinfStale();
-    refreshCosts();
-  }));
+    setReserve(tr, clampInt(waitIn.value || 0, 0, REINF_MAX));
+    if (final || +waitIn.value > REINF_MAX || +waitIn.value < 0) waitIn.value = tr.dataset.wait;
+    if (was !== +tr.dataset.wait){ flagReinfStale(); refreshCosts(); }
+  };
+  waitIn.addEventListener("input", () => waitSet(false));
+  waitIn.addEventListener("change", () => waitSet(true));
+  waitIn.addEventListener("focus", () => waitIn.select());
   setReserve(tr, waitOf(data));
   tr.querySelectorAll("[data-ex]").forEach(b=>b.addEventListener("click", ()=>{
     setExempt(tr, b.dataset.ex, b.getAttribute("aria-pressed") !== "true");
@@ -3767,11 +3768,9 @@ function setReserve(tr, wait){
   const on = w > 0;
   tr.dataset.wait = w;
   tr.classList.toggle("reserve", on);
-  const plus = tr.querySelector('[data-reinf="1"]');
-  plus.classList.toggle("on", on);
-  plus.setAttribute("aria-label", on ? `Joins on tick ${w + 1}` + (w < REINF_MAX ? " — press again to hold it back another tick" : "")
-                  : "Reinforcement — press again to hold it back another tick");
-  tr.querySelector('[data-reinf="0"]').classList.toggle("on", !on);
+  const box = tr.querySelector(".wait");
+  if (document.activeElement !== box || box.value !== "") box.value = w;
+  box.title = on ? `Reinforcement: joins on tick ${w + 1}` : "Front line. Type a number of ticks to hold it back as a reinforcement";
 }
 
 /* a unit already raised, or already kitted out, costs nothing for it:
@@ -12243,9 +12242,8 @@ function solveBanRender(){
   if (menu.hidden) return;
   const item = k => `<label class="solve-ban-it${ban[k] ? " ban" : ""}"><input type="checkbox" data-solve-ban="${esc(k)}"${
     ban[k] ? "" : " checked"}>${gearImgSrc(k) ? `<img class="gear-img" src="${esc(gearImgSrc(k))}" alt="">` : ""}<span>${esc(label(k))}</span></label>`;
-  menu.innerHTML = SOLVE_BAN_TYPES.map(T => `<div class="lib-ban-t">
-      <div class="lib-ban-th"><b>${T}</b></div>
-      <div class="lib-ban-cols">${SOLVE_BAN_WPN(T).map(item).join("")}</div></div>`).join("")
+  menu.innerHTML = SOLVE_BAN_TYPES.map(T =>
+      `<div class="solve-ban-row"><b>${T}</b><div>${SOLVE_BAN_WPN(T).map(item).join("")}</div></div>`).join("")
     + `<div class="lib-ban-foot"><button type="button" class="bp-btn txt-btn" id="solveBanClear"${n ? "" : " disabled"}>Allow all</button></div>`;
 }
 function solveBanMenu(open){
