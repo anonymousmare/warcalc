@@ -2372,6 +2372,9 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 .lib-ban-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
 /* the solver's weapon bans: the same menu, dropping from the left, a checkbox a weapon */
 .solve-ban{display:inline-block;top:0}
+.solve-reinf{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12px;cursor:pointer}
+.solve-reinf input{margin:0}
+.sol-reinf{color:var(--warn);font-weight:600}
 .solve-ban #solveBanBtn.on{color:var(--atk);border-color:var(--atk)}
 .solve-ban-menu{left:0;right:auto;width:max-content;max-width:calc(100vw - 32px);padding:4px 6px}
 .solve-ban-row{display:flex;align-items:baseline;gap:6px;padding:2px 0}
@@ -2929,6 +2932,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
             aria-label="Weapons the solver may not use">Ban gear</button>
           <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
         </div>
+        <label class="solve-reinf" title="Let the solver hold stacks back as reinforcements, joining up to 3 ticks late. Only matters with more than one tick allowed">
+          <input type="checkbox" id="solveReinf"> Use reinforcements</label>
       </div>
     </div>
     <div class="solve-grid">
@@ -9554,7 +9559,8 @@ function hitDamage(src, dst, bonus){
 }
 
 /* a unit's training on battle tick n under a drift, the way chainBattles moves
-   it: first on tick 1 + skip, raising stops at 20, reinforcements never move */
+   it: first on tick 1 + skip, raising stops at 20, reinforcements (on either
+   side) never move */
 function driftedTrain(tr, n, d){
   const c = n > d.skip ? Math.floor((n - 1 - d.skip) / d.every) + 1 : 0;
   if (!c) return tr;
@@ -9562,7 +9568,7 @@ function driftedTrain(tr, n, d){
 }
 /* a solver profile as it stands on tick n; `own` says which side it is on */
 function driftProfile(p, n, d, own){
-  if (!d || own !== d.own || (!own && p.arrive > 1)) return p;
+  if (!d || own !== d.own || p.arrive > 1) return p;
   const tr = driftedTrain(p.training, n, d);
   return tr === p.training ? p : Object.assign({}, p, {training: tr});
 }
@@ -9792,6 +9798,9 @@ function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, t
      join, so a tie in who gets shot first settles the same way. */
   const late = [];
   foe.forEach((f, j) => { if (f.arrive > 1) late.push({j, at: f.arrive, size: f.size}); });
+  /* our own reinforcements the same way, when the solver is allowed them:
+     they stand at 0 until their tick, then come in at the size being tried */
+  const ownArrive = own.some(u => u.arrive > 1) ? Int32Array.from(own, u => u.arrive) : null;
 
   return {
     own, foe, K, M, wantLosses: losses, ticks: T,
@@ -9799,6 +9808,7 @@ function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, t
     foeSize: Float64Array.from(foe, f => f.arrive > 1 ? 0 : f.size),
     foeLate: late.length ? late : null,
     foeDue: late.reduce((s, r) => s + r.size, 0),
+    ownArrive,
     ownBuckets: prunePlan(bucketPlan(own), ownTypes, foePools.pools),
     ownPoolCache: ownPools,
     foePoolCache: foePools,
@@ -9842,7 +9852,8 @@ function feasContext(ctx, goal){
    rebuilt each time — stack sizes decide targeting order.
    Enemy reinforcements drop in at the start of the tick they arrive on, and
    while any are still to come the enemy is not wiped and a quiet tick is not
-   a deadlock: they are counted among the enemy left.
+   a deadlock: they are counted among the enemy left. Our own, when the solver
+   is allowed them, work the same way and count among ours left.
    wantLog fills in the per-tick trace for the result card; the search itself
    runs this millions of times and skips it. */
 function trySizes(sizes, ctx, wantLog){
@@ -9852,7 +9863,12 @@ function trySizes(sizes, ctx, wantLog){
   const ownSize = ctx.sOwnSize, foeSize = ctx.sFoeSize;
   const ownHits = ctx.sOwnHits, foeHits = ctx.sFoeHits;
   const foeDam = ctx.sFoeDam, ownDamBuf = ctx.sOwnDam;
-  for (let i = 0; i < K; i++) ownSize[i] = sizes[i];
+  const ownArrive = ctx.ownArrive;
+  let ownDue = 0;                       // our troops still to arrive
+  for (let i = 0; i < K; i++){
+    if (ownArrive && ownArrive[i] > 1){ ownSize[i] = 0; ownDue += sizes[i]; }
+    else ownSize[i] = sizes[i];
+  }
   foeSize.set(ctx.foeSize);
   const ownLost = ctx.wantLosses ? (wantLog ? new Array(K).fill(0) : ctx.sOwnLost.fill(0)) : null;
   const perTick = wantLog ? [] : null;
@@ -9870,6 +9886,9 @@ function trySizes(sizes, ctx, wantLog){
       for (let r = 0; r < late.length; r++)
         if (late[r].at === t){ foeSize[late[r].j] = late[r].size; due -= late[r].size; }
     }
+    if (ownDue)
+      for (let i = 0; i < K; i++)
+        if (ownArrive[i] === t){ ownSize[i] = sizes[i]; ownDue -= sizes[i]; }
     for (let i = 0; i < K; i++) troopTicks[i] += ownSize[i];
     if (!skipOwnRun){
       foeDam.fill(0);
@@ -9907,12 +9926,13 @@ function trySizes(sizes, ctx, wantLog){
       }
     } else for (let i = 0; i < K; i++) ownLeft += ownSize[i];
     if (due) foeLeft += due;
+    if (ownDue) ownLeft += ownDue;
 
     ticksUsed = t;
     if (perTick) perTick.push({tick:t, foeKilled, ownKilled, foeLeft, ownLeft});
     if (!foeLeft){ wipe = true; break; }
     if (!ownLeft) break;
-    if (!foeKilled && !ownKilled && !due && t >= ctx.driftEnd) break;   // deadlock: every later tick repeats it
+    if (!foeKilled && !ownKilled && !due && !ownDue && t >= ctx.driftEnd) break;   // deadlock: every later tick repeats it
   }
 
   if (wantLog)
@@ -9928,8 +9948,17 @@ function trySizes(sizes, ctx, wantLog){
 }
 
 /* ================= candidates ================= */
+/* how far back the solver may hold a stack when it is allowed reinforcements */
+const SOLVE_REINF_WAITS = 3;
+/* one loadout, and how long it is held back, as a string */
+const candKey = c => `${c.type}|${c.weapon}|${c.armor}|${c.wait || 0}`;
 function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
   const out = [];
+  /* with reinforcements allowed, every loadout can also be held back a tick
+     or a few, so long as it still lands before the last tick allowed */
+  const waits = [0];
+  if (opts.reinf)
+    for (let w = 1; w <= Math.min(SOLVE_REINF_WAITS, (opts.ticks || 1) - 1); w++) waits.push(w);
   opts.types.forEach(type => {
     const set = LOADOUTS[type];
     if (!set) return;
@@ -9942,20 +9971,22 @@ function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
       /* a loadout whose very first troop breaks a limit can never be fielded */
       if (overCaps(capsFor([{type, weapon:w, armor:a}], opts), [1])) return;
       const cost = loadoutBits(type, w, a, opts.resValue);
-      const p = solProfile({type, weapon:w, armor:a, size:1, training:opts.training});
-      const T = opts.drift ? Math.max(1, opts.ticks || 1) : 1;
-      const perHit = foeProfiles.map(f => {
-        let best = 0;
-        for (let t = 1; t <= T; t++)
-          best = Math.max(best, hitDamage(driftProfile(p, t, opts.drift, true),
-                                          driftProfile(f, t, opts.drift, false), bonusOwn));
-        return best;
-      });
-      const incoming = foeProfiles.map(f => hitDamage(driftProfile(f, 1, opts.drift, false),
-                                                      driftProfile(p, 1, opts.drift, true), bonusFoe));
-      if (opts.goal !== "survive" && !perHit.some(v => v > 0)) return;
-      out.push({type, weapon:w, armor:a, bits:cost.bits, wbits:cost.bits * lean, lean,
-                cost, perHit, incoming, p});
+      for (const wait of waits){
+        const p = solProfile({type, weapon:w, armor:a, size:1, training:opts.training, reserve:wait});
+        const T = opts.drift ? Math.max(1, opts.ticks || 1) : 1;
+        const perHit = foeProfiles.map(f => {
+          let best = 0;
+          for (let t = 1; t <= T; t++)
+            best = Math.max(best, hitDamage(driftProfile(p, t, opts.drift, true),
+                                            driftProfile(f, t, opts.drift, false), bonusOwn));
+          return best;
+        });
+        const incoming = foeProfiles.map(f => hitDamage(driftProfile(f, 1, opts.drift, false),
+                                                        driftProfile(p, 1, opts.drift, true), bonusFoe));
+        if (opts.goal !== "survive" && !perHit.some(v => v > 0)) continue;
+        out.push({type, weapon:w, armor:a, wait, bits:cost.bits, wbits:cost.bits * lean, lean,
+                  cost, perHit, incoming, p});
+      }
     }));
   });
   return out;
@@ -9967,7 +9998,7 @@ function pruneCands(cands, useIncoming, usePerHit, maxKeep){
   for (const c of cands.slice().sort((a, b) => a.wbits - b.wbits)){
     let dominated = false;
     for (const k of keep){
-      if (k.wbits > c.wbits) continue;
+      if (k.wbits > c.wbits || (k.wait || 0) !== (c.wait || 0)) continue;
       let ok = true;
       if (usePerHit)
         for (let j = 0; j < c.perHit.length && ok; j++) if (k.perHit[j] < c.perHit[j]) ok = false;
@@ -10083,10 +10114,14 @@ function makeSolver(subset, foeProfiles, o){
     return sz;
   };
 
+  /* the battle will not start with every troop held back */
+  const front = ctx.ownArrive ? sz => { for (let i = 0; i < K; i++) if (sz[i] > 0 && ctx.ownArrive[i] === 1) return true;
+                                        return false; } : null;
   const feasible = sz => {
     let tot = 0;
     for (let i = 0; i < K; i++) tot += sz[i];
     if (tot < needBodies || tot * T < needHits) return false;
+    if (front && !front(sz)) return false;
     if (needLate && tot * (T - 1) < needLate) return false;
     if (caps.length && overK(sz)) return false;
     let h = 2166136261;
@@ -10268,7 +10303,10 @@ function seedSizes(subset, foeProfiles, o){
       for (let i = 0; i < subset.length; i++){
         const ph = subset[i].perHit[j];
         if (!(ph > 0)) continue;
-        const h = Math.max(1, Math.ceil(foeProfiles[j].size / ph / Tj));
+        /* a stack of ours held back fires only from the tick it lands */
+        const Tij = Math.min(Tj, T - subset[i].p.arrive + 1);
+        if (Tij < 1) continue;
+        const h = Math.max(1, Math.ceil(foeProfiles[j].size / ph / Tij));
         if (h * subset[i].wbits < bestCost && fits(i, h)){ bestCost = h * subset[i].wbits; best = i; bestHits = h; }
       }
       if (best >= 0) sizes[best] += bestHits;
@@ -10446,7 +10484,9 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
       }
       if (late) lb = ticks > 1 ? Math.max(lb, late / (ticks - 1)) : Infinity;
     }
-    if (o.goal !== "wipe"){
+    /* a stack held back misses the enemy's first volley, which can be spent on
+       a front line sacrificed to it, so with one in the mix there is no floor here */
+    if (o.goal !== "wipe" && !idxs.some(i => cands[i].wait)){
       let dmg = 0, dmgLate = 0;
       for (let j = 0; j < foeProfiles.length; j++){
         let least = Infinity;
@@ -10598,7 +10638,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
     f.sizes.forEach((s, i) => { if (s > 0) live.push({c: f.subset[i], size: s,
       lost: f.res.ownLost ? f.res.ownLost[i] : null}); });
     if (!live.length) continue;
-    const key = live.map(l => `${l.c.type}|${l.c.weapon}|${l.c.armor}|${l.size}`).sort().join(";");
+    const key = live.map(l => `${candKey(l.c)}|${l.size}`).sort().join(";");
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({live, upfront: f.met.up, burned: f.met.burn, metric: f.met.m, score: f.met.score,
@@ -10791,7 +10831,9 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
       }
       if (late) lb = ticks > 1 ? Math.max(lb, late / (ticks - 1)) : Infinity;
     }
-    if (o.goal !== "wipe"){
+    /* a stack held back misses the enemy's first volley, which can be spent on
+       a front line sacrificed to it, so with one in the mix there is no floor here */
+    if (o.goal !== "wipe" && !idxs.some(i => cands[i].wait)){
       let dmg = 0, dmgLate = 0;
       for (let j = 0; j < foeProfiles.length; j++){
         let least = Infinity;
@@ -11021,7 +11063,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     f.sizes.forEach((s, i) => { if (s > 0) live.push({c: f.subset[i], size: s,
       lost: f.res.ownLost ? f.res.ownLost[i] : null}); });
     if (!live.length) continue;
-    const key = live.map(l => `${l.c.type}|${l.c.weapon}|${l.c.armor}|${l.size}`).sort().join(";");
+    const key = live.map(l => `${candKey(l.c)}|${l.size}`).sort().join(";");
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({live, upfront: f.met.up, burned: f.met.burn, metric: f.met.m, score: f.met.score,
@@ -11060,7 +11102,7 @@ function ceLoadouts(cands, o, usePerHit){
     const ci = at.get(c);
     let dominated = false;
     for (const k of keep){
-      if (k.wbits > c.wbits) continue;
+      if (k.wbits > c.wbits || (k.wait || 0) !== (c.wait || 0)) continue;
       let ok = true;
       if (usePerHit)
         for (let j = 0; j < c.perHit.length && ok; j++) if (k.perHit[j] < c.perHit[j]) ok = false;
@@ -11550,7 +11592,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
      enemy shoots the toughest of a type first, so it is only reached once its
      armoured fellows are dead, and it fires a full volley every tick until
      then. */
-  const loKey = sub => sub.map(c => `${c.type}|${c.weapon}|${c.armor}`).sort().join(";");
+  const loKey = sub => sub.map(candKey).sort().join(";");
   function* reshape(st0, until, msg){
     const liveIdx = st0.best.map((v, i) => i).filter(i => st0.best[i] > 0);
     let cur = {subset: liveIdx.map(i => st0.subset[i]), sizes: liveIdx.map(i => st0.best[i]), score: st0.bestScore};
@@ -11698,7 +11740,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     f.sizes.forEach((sz, i) => { if (sz > 0) live.push({c: f.subset[i], size: sz,
       lost: f.res.ownLost ? f.res.ownLost[i] : null}); });
     if (!live.length) continue;
-    const key = live.map(l => `${l.c.type}|${l.c.weapon}|${l.c.armor}|${l.size}`).sort().join(";");
+    const key = live.map(l => `${candKey(l.c)}|${l.size}`).sort().join(";");
     if (seenOut.has(key)) continue;
     seenOut.add(key);
     out.push({live, upfront: f.met.up, burned: f.met.burn, metric: f.met.m, score: f.met.score,
@@ -11758,10 +11800,12 @@ function solveCosts(rows){
    The enemy's reinforcements sit out tick 1 and join whoever is left of the
    rest on tick 2 (or later, held back further), behind them in the list,
    the way the battle view brings them in. Until they have, the enemy is not wiped, a quiet tick is not a
-   deadlock, and they count among the enemy left. */
+   deadlock, and they count among the enemy left. Our own reinforcements, when
+   the solver is allowed them, come in the same way and count among ours left;
+   neither side's ever drifts, as in chainBattles. */
 function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, stock, drift, lk){
   const T = Math.max(1, ticks || 1);
-  const trAt = (u, own, t) => !drift || own !== drift.own || (!own && u.reserve) ? u.training
+  const trAt = (u, own, t) => !drift || own !== drift.own || u.reserve ? u.training
                                                                                 : driftedTrain(u.training, t, drift);
   let tickNow = 1;
   const named = (rows, p) => rows.map((u, i) => ({type:u.type, weapon:u.weapon, armor:u.armor,
@@ -11769,7 +11813,13 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
   /* the training still has somewhere to go after tick t */
   const moving = t => drift && [...own.map(u => [u, true]), ...foe.map(u => [u, false])]
     .some(([u, o]) => trAt(u, o, T) !== trAt(u, o, t));
-  let own = ownRows.map((u, i) => Object.assign({}, u, {at:i}));
+  const ownAll = ownRows.map((u, i) => Object.assign({}, u, {at:i}));
+  let own = ownAll.filter(u => !waitOf(u));
+  const ownLate = ownAll.filter(u => waitOf(u) && u.size > 0);
+  /* the battle view will not fight with every troop held back */
+  if (ownLate.length && !own.some(u => u.size > 0))
+    return {wipe:false, left:0, lost: ownRows.map(() => 0), ticks:1, log:[], up:{}, ok:false};
+  let ownDue = ownLate.reduce((s, u) => s + u.size, 0);
   let foe = foeRows.filter(u => !u.reserve).map(u => Object.assign({}, u));
   const reinf = foeRows.filter(u => u.reserve).map(u => Object.assign({}, u));
   let due = reinf.reduce((s, u) => s + u.size, 0);
@@ -11777,12 +11827,14 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
   const lost = ownRows.map(() => 0);
   const log = [];
   const up = {};                       // everyone standing at the start of a tick is billed for it
-  let wipe = false, left = own.reduce((s, u) => s + u.size, 0), used = 0;
+  let wipe = false, left = own.reduce((s, u) => s + u.size, 0) + ownDue, used = 0;
 
   for (let t = 1; t <= T; t++){
     const land = reinf.filter(u => waitOf(u) + 1 === t);
     if (land.length){ foe = foe.concat(land); due -= dueAt(t); }
-    if (!own.length || !(foe.length || due)) break;
+    const ownIn = ownLate.filter(u => waitOf(u) + 1 === t);
+    if (ownIn.length){ own = own.concat(ownIn); ownIn.forEach(u => ownDue -= u.size); }
+    if (!(own.length || ownDue) || !(foe.length || due)) break;
     addRes(up, upkeepOf(own));
     tickNow = t;
     let r;
@@ -11802,12 +11854,13 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
     own = own.map((u, i) => Object.assign({}, u, {size: ownUnits[i].remaining})).filter(u => u.size > 0);
     foe = foe.map((u, i) => Object.assign({}, u, {size: foeUnits[i].remaining})).filter(u => u.size > 0);
     foeLeft += due;
+    left += ownDue;
 
     used = t;
     log.push({tick:t, foeKilled, ownKilled, foeLeft, ownLeft:left});
     if (!foeLeft){ wipe = true; break; }
     if (!left) break;
-    if (!foeKilled && !ownKilled && !due && !moving(t)) break;   // deadlock: every later tick repeats it
+    if (!foeKilled && !ownKilled && !due && !ownDue && !moving(t)) break;   // deadlock: every later tick repeats it
   }
 
   const sc = solveCosts(ownRows), gear = lk && lk.raws ? sc.rawRes : sc.gearRes;
@@ -12254,6 +12307,14 @@ function solveBanMenu(open){
   solveBanRender();
 }
 
+/* whether the solver may hold its own stacks back as reinforcements, kept between visits */
+const LS_SOLVE_REINF = "warcalc.solverReinf";
+{
+  const box = document.getElementById("solveReinf");
+  box.checked = store.get(LS_SOLVE_REINF, false) === true;
+  box.addEventListener("change", () => store.set(LS_SOLVE_REINF, box.checked));
+}
+
 function readSolveOpts(){
   const side = document.getElementById("solveSide").value;
   const goal = document.getElementById("solveGoal").value;
@@ -12263,6 +12324,9 @@ function readSolveOpts(){
   const eff = table[document.getElementById("solveEffort").value] || table.normal;
   const ticks = clampInt(document.getElementById("solveTicks").value, 1, 30);
   const checkMs = 1000 * clampInt(document.getElementById("solveTime").value || 20, 1, 3600);   // blank: 20 s
+  /* hold stacks back as reinforcements; they can only help with a tick after the first,
+     and the shortlist of loadouts grows to make room for the held-back copies */
+  const reinf = ticks > 1 && document.getElementById("solveReinf").checked;
   return Object.assign({
     side, goal, objective, ticks, checkMs,
     types: solveTypeBoxes().filter(c => c.checked && !c.disabled).map(c => c.value),
@@ -12276,10 +12340,11 @@ function readSolveOpts(){
     minSurvivors: Math.max(1, clampInt(document.getElementById("solveSurv").value, 1, 1e9)),
     algo: ({classic: "classic", ce: "ce"})[document.getElementById("solveAlgo").value] || "deep",
     drift: solveDrift(side),
+    reinf,
     /* over several ticks armour earns its keep even on a pure wipe: a troop
        that lives through this tick fires again in the next one */
     useArmor: ticks > 1 || goal !== "wipe" || objective !== "upfront"
-  }, eff);
+  }, eff, reinf ? {maxCandidates: Math.round(eff.maxCandidates * 1.5)} : {});
 }
 
 function solveProgress(st){
@@ -12357,20 +12422,18 @@ async function runSolver(){
     const keep = [];
     for (const sol of last.results){
       if (Date.now() > deadline){
-        const v = realCheck(sol.live.map(l => ({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
-          size:l.size, training:opts.training})), foeRows, opts.side, bonus, opts.goal,
+        const v = realCheck(solRows(sol, opts.training), foeRows, opts.side, bonus, opts.goal,
           opts.minSurvivors, opts.ticks, opts.budget, opts.stock, opts.drift, opts);
         if (v){ sol.upTotal = v.up; sol.ticks = v.ticks; }
         keep.push(sol);
         continue;
       }
       await breathe();
-      const rows = sol.live.map(l => ({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
-                                       size:l.size, training:opts.training}));
+      const rows = solRows(sol, opts.training);
       const fix = verifyAndRepair(rows, foeRows, opts.side, bonus, opts.goal,
                                   opts.minSurvivors, deadline, opts.ticks, opts.lean, opts.budget, opts.stock, opts.drift, opts);
       if (!fix || !fix.ok) continue;
-      sol.live = fix.rows.map((u, i) => ({c:{type:u.type, weapon:u.weapon, armor:u.armor,
+      sol.live = fix.rows.map((u, i) => ({c:{type:u.type, weapon:u.weapon, armor:u.armor, wait: waitOf(u),
         bits: troopBits(u)}, size:u.size, lost: fix.v.lost[i] ?? 0}));
       sol.troops = fix.rows.reduce((s, u) => s + u.size, 0);
       sol.upfront = solveCosts(fix.rows).total;
@@ -12414,9 +12477,10 @@ async function runSolver(){
 }
 
 /* ---- output ------------------------------------------------------- */
+/* a stack the solver held back comes out as a reinforcement, waiting as long as it did */
 function solRows(sol, training){
-  return sol.live.map(l => ({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
-                             size:l.size, training}));
+  return sol.live.map(l => Object.assign({type:l.c.type, weapon:l.c.weapon, armor:l.c.armor,
+                             size:l.size, training}, packWait({reserve: l.c.wait || 0})));
 }
 
 /* tick-by-tick trace of a plan that takes more than one exchange */
@@ -12480,6 +12544,7 @@ function renderSolutions(out, opts, bonus, secs){
         ${buildSprite(u.type, u.weapon, u.armor, true, {size:u.size, training:u.training, side: opts.side})}
         ${cardGear(u.weapon, u.armor)}
         <div class="mono" style="margin-top:4px;font-size:15px"><b>${u.size.toLocaleString("en-US")}</b></div>
+        ${waitOf(u) ? `<div class="small sol-reinf" title="Held back as a reinforcement">Reinforcement · joins tick ${waitOf(u) + 1}</div>` : ""}
         <div class="small muted mono">${money(troopBits(u) * u.size)}
           ${(sol.live[k].lost || 0) ? `<br><span style="color:var(--atk)">−${sol.live[k].lost.toLocaleString("en-US")} lost</span>`
                                     : `<br><span style="color:var(--good)">none lost</span>`}</div>
