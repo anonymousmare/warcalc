@@ -2751,7 +2751,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <button type="button" class="btn btn-xs txt-btn" id="btnReinfBpLoad" aria-label="Put this battle preset's code in the box">Load</button></div>
         <textarea id="reinfBattle" spellcheck="false" placeholder="Get a battle code of the battle prior to clashing. Then to the right, CTRL+V the current defending army at the present. Then it'll tell you the difference, if any!"></textarea></div>
       <div><div class="reinf-lab"><label for="reinfArmy">Defending army now</label>
-        <span class="muted">— prior war ticks:</span> <input type="number" id="reinfTicks" min="1" max="4" value="1"
+        <span class="muted">— prior war ticks:</span> <input type="number" id="reinfTicks" min="1" value="1"
           aria-label="Ticks fought before the army was copied" title="How many ticks the battle has fought by now (1–4)"></div>
         <textarea id="reinfArmy" spellcheck="false" placeholder="Paste"></textarea></div>
     </div>
@@ -3600,9 +3600,10 @@ function spriteMissing(img){
 let rowSeq = 0;
 
 /* how many ticks a unit is held back: 0 on the front line, 1 for a
-   reinforcement joining on tick 2, up to REINF_MAX. Older saves and codes
-   wrote reserve:true, which is 1; a wait of 1 is still written that way */
-const REINF_MAX = 4;
+   reinforcement joining on tick 2, and so on as far back as you like
+   (REINF_MAX is only a sanity bound). Older saves and codes wrote
+   reserve:true, which is 1; a wait of 1 is still written that way */
+const REINF_MAX = 9999;
 function waitOf(u){
   const r = u?.reserve;
   return r === true ? 1 : Math.max(0, Math.min(REINF_MAX, parseInt(r, 10) || 0));
@@ -5567,7 +5568,9 @@ function chainBattles(atkRows, defRows, bonus, drift = trainDrift(), orders = nu
     .some(u => !u.reserve && (drift.step < 0 ? u.training > TRAIN_MIN : u.training < RAISE_CAP));
   let prevDmg = orders?.dmg || null;
 
-  for (let t = 1; t <= CHAIN_MAX; t++){
+  /* the replay runs to its usual cap, or longer if a reinforcement is held back past it */
+  const lastDue = Math.max(CHAIN_MAX, ...atkDue.concat(defDue).map(waitOf));
+  for (let t = 1; t <= lastDue; t++){
     /* the shown battle is tick 1, so this is tick t + 1: whoever was held
        back t ticks drops in now */
     const aIn = land(atkDue, t), dIn = land(defDue, t);
@@ -6214,7 +6217,8 @@ function sizeParts(n){
 function encodeArmy(units, barracks){
   const wave = w => (units || []).filter(u => waitOf(u) === w);
   const waves = [wave(0)];
-  for (let w = 1; w <= REINF_MAX; w++) waves.push(wave(w));
+  const last = Math.max(0, ...(units || []).map(waitOf));
+  for (let w = 1; w <= last; w++) waves.push(wave(w));
   while (waves.length > 1 && !waves[waves.length - 1].length) waves.pop();
   return waves.map(r => encodeStacks(r, barracks)).join("_")
        + encodeNames(waves.flat())       // the exemptions ride in here too
@@ -7571,9 +7575,7 @@ const WEAPON_OF_ID = byId(WEAPON_IDS), ARMOR_OF_ID = byId(ARMOR_IDS), TYPE_OF_NU
 
 /* the order a list is laid down in, as indexes into it */
 function canonOrder(list){
-  const out = [];
-  for (let w = 0; w <= REINF_MAX; w++) list.forEach((u, i) => { if (waitOf(u) === w) out.push(i); });
-  return out;
+  return list.map((u, i) => i).sort((a, b) => waitOf(list[a]) - waitOf(list[b]) || a - b);
 }
 /* each side's force numbers now -> the numbers they will be laid down at */
 function ordMaps(){
