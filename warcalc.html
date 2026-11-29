@@ -2372,10 +2372,12 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 .lib-ban-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
 /* the solver's weapon bans: the same menu, dropping from the left, a checkbox a weapon */
 .solve-ban{display:inline-block;top:0}
-.solve-reinf{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12px;cursor:pointer}
-.solve-reinf input{margin:0}
-.solve-reinf-max{margin-left:8px;cursor:default}
-.solve-reinf-max input{width:48px;padding:1px 4px;height:22px}
+/* sits on the inputs' baseline in the top row, as tall as the boxes beside it */
+.solve-reinf-cell{display:flex;align-items:center;height:27px}
+.solve-reinf{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text);cursor:pointer;white-space:nowrap}
+.solve-reinf input{width:auto;margin:0}
+.solve-weights-head{display:flex;align-items:center;gap:10px;margin-bottom:3px}
+.solve-weights-head > label{margin:0}
 .sol-reinf{color:var(--warn);font-weight:600}
 .solve-ban #solveBanBtn.on{color:var(--atk);border-color:var(--atk)}
 .solve-ban-menu{left:0;right:auto;width:max-content;max-width:calc(100vw - 32px);padding:4px 6px}
@@ -2384,7 +2386,7 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 .solve-ban-row > div{display:flex;flex-wrap:wrap;gap:0 2px;max-width:420px}
 .solve-ban-it{display:inline-flex;align-items:center;gap:3px;height:18px;margin:0;padding:0 4px 0 2px;border-radius:3px;
   font:400 11px var(--font);color:var(--text);cursor:pointer;white-space:nowrap}
-.solve-ban-it .gear-img{height:14px;width:auto;max-width:22px;flex:none;object-fit:contain}
+.solve-ban-it .gear-img{height:16px;width:auto;max-width:none;flex:none}
 .solve-ban-menu .lib-ban-foot{padding-top:3px;margin-top:2px;border-top:1px solid var(--border-soft)}
 .solve-ban-it:hover{background:rgba(var(--hi),.08)}
 .solve-ban-it input{margin:0;flex:none}
@@ -2846,6 +2848,14 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <label for="solveTime">Time allocated (s)</label>
         <input type="number" id="solveTime" min="1" max="3600" value="20">
       </div>
+      <div class="solve-reinf-cell">
+        <label class="solve-reinf">
+          <input type="checkbox" id="solveReinf"> Use reinforcements</label>
+      </div>
+      <div style="width:150px">
+        <label for="solveReinfMax">Reinforcement delay cap</label>
+        <input type="number" id="solveReinfMax" min="1" max="29" value="5">
+      </div>
     </div>
     <div class="solve-grid">
       <div style="width:96px">
@@ -2884,14 +2894,21 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
         <label for="solveNation">Nation</label>
         <div class="solve-nation">
           <select id="solveNation" style="width:190px"></select>
-          <button class="btn btn-xs" type="button" id="btnLeanEven">Even it out</button>
+          <button class="btn btn-xs" type="button" id="btnLeanEven">Reset</button>
           <span class="small muted note-lean" id="solveNationNote"></span>
         </div>
       </div>
     </div>
     <div class="solve-grid">
       <div style="min-width:100%">
-        <label>Weights</label>
+        <div class="solve-weights-head">
+          <label>Weights</label>
+          <div class="lib-ban solve-ban" id="solveBan">
+            <button type="button" class="bp-btn txt-btn" id="solveBanBtn" aria-expanded="false"
+              aria-label="Weapons the solver may not use">Ban gear</button>
+            <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
+          </div>
+        </div>
         <div class="solve-types">
           <div class="solve-type" data-lean-cell="Cavalry">
             <label><input type="checkbox" data-solve-type="1" value="Cavalry" checked> Cavalry</label>
@@ -2924,20 +2941,6 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
               value="1">
           </div>
         </div>
-      </div>
-    </div>
-    <div class="solve-grid">
-      <div style="min-width:100%">
-        <label>Weapons</label>
-        <div class="lib-ban solve-ban" id="solveBan">
-          <button type="button" class="bp-btn txt-btn" id="solveBanBtn" aria-expanded="false"
-            aria-label="Weapons the solver may not use">Ban gear</button>
-          <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
-        </div>
-        <label class="solve-reinf">
-          <input type="checkbox" id="solveReinf"> Use reinforcements</label>
-        <label class="solve-reinf solve-reinf-max">Reinforcement delay cap
-          <input type="number" id="solveReinfMax" min="1" max="29" value="5"></label>
       </div>
     </div>
     <div class="solve-grid">
