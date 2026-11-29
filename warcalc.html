@@ -2377,6 +2377,19 @@ summary.as-sub::before{content:"\25B8";display:inline-block;width:1em;margin-lef
 :is([data-theme="white"],[data-theme="applejack"],[data-theme="rainbow"]) .lib-ban-it.ban .gear-img{
   filter:grayscale(1) brightness(.5) var(--icon-edge,);opacity:.6}
 .lib-ban-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
+/* the solver's weapon bans: the same menu, dropping from the left, a checkbox a weapon */
+.solve-ban{display:inline-block;top:0}
+.solve-ban #solveBanBtn.on{color:var(--atk);border-color:var(--atk)}
+.solve-ban-menu{left:0;right:auto;width:420px}
+.solve-ban-it{display:flex;align-items:center;gap:6px;height:22px;margin:0;padding:0 4px;border-radius:3px;
+  font:400 12px var(--font);color:var(--text);cursor:pointer;white-space:nowrap}
+.solve-ban-it:hover{background:rgba(var(--hi),.08)}
+.solve-ban-it input{margin:0;flex:none}
+.solve-ban-it span{overflow:hidden;text-overflow:ellipsis}
+.solve-ban-it.ban span{color:var(--text-dim);text-decoration:line-through}
+.solve-ban-it.ban .gear-img{filter:grayscale(1) brightness(1.6) var(--icon-edge,);opacity:.4}
+:is([data-theme="white"],[data-theme="applejack"],[data-theme="rainbow"]) .solve-ban-it.ban .gear-img{
+  filter:grayscale(1) brightness(.5) var(--icon-edge,);opacity:.6}
 .lib-lay{display:inline-flex;align-items:center;gap:5px;margin:0;font-size:12px;color:var(--text-dim);font-weight:400}
 .lib-tol{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:12px;color:var(--text-dim)}
 .lib-tol input{width:160px;accent-color:var(--accent);padding:0}
@@ -2907,6 +2920,16 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
             <input class="lean" type="number" data-solve-lean="Alicorns" min="0.1" max="10" step="0.05"
               value="1">
           </div>
+        </div>
+      </div>
+    </div>
+    <div class="solve-grid">
+      <div style="min-width:100%">
+        <label>Weapons</label>
+        <div class="lib-ban solve-ban" id="solveBan">
+          <button type="button" class="bp-btn txt-btn" id="solveBanBtn" aria-expanded="false"
+            aria-label="Weapons the solver may not use">Ban gear</button>
+          <div class="lib-ban-menu solve-ban-menu" id="solveBanMenu" hidden></div>
         </div>
       </div>
     </div>
@@ -9913,6 +9936,7 @@ function buildCandidates(opts, foeProfiles, bonusOwn, bonusFoe){
        nation to reach for, and that is the number the search minimises */
     const lean = leanOf(opts.lean, type);
     set.weapons.forEach(w => set.armor.forEach(a => {
+      if (opts.ban && opts.ban[w]) return;
       if (!opts.useArmor && a !== "ScroungedArmor") return;
       /* a loadout whose very first troop breaks a limit can never be fielded */
       if (overCaps(capsFor([{type, weapon:w, armor:a}], opts), [1])) return;
@@ -12201,6 +12225,35 @@ function solveDrift(side){
     }));
 }
 
+/* ---- weapon bans ---------------------------------------------------
+   Weapons the solver may not reach for, kept between visits. AXFU starts
+   banned: the game cannot build it. A ticked box is a weapon it may use. */
+const LS_SOLVE_BAN = "warcalc.solverBan";
+const SOLVE_BAN_TYPES = ["Cavalry", "Tanks", "Pegasi", "Unicorns", "Naval"];
+const SOLVE_BAN_WPN = T => LOADOUTS[T].weapons.filter(w => !SCROUNGED[w]);
+function solveBan(){
+  const b = store.get(LS_SOLVE_BAN, null);
+  return b && typeof b === "object" ? b : {AXFU: true};
+}
+function solveBanRender(){
+  const ban = solveBan(), n = Object.values(ban).filter(Boolean).length, btn = document.getElementById("solveBanBtn");
+  btn.textContent = n ? `${n} banned` : "Ban gear";
+  btn.classList.toggle("on", !!n);
+  const menu = document.getElementById("solveBanMenu");
+  if (menu.hidden) return;
+  const item = k => `<label class="solve-ban-it${ban[k] ? " ban" : ""}"><input type="checkbox" data-solve-ban="${esc(k)}"${
+    ban[k] ? "" : " checked"}>${gearImgSrc(k) ? `<img class="gear-img" src="${esc(gearImgSrc(k))}" alt="">` : ""}<span>${esc(label(k))}</span></label>`;
+  menu.innerHTML = SOLVE_BAN_TYPES.map(T => `<div class="lib-ban-t">
+      <div class="lib-ban-th"><b>${T}</b></div>
+      <div class="lib-ban-cols">${SOLVE_BAN_WPN(T).map(item).join("")}</div></div>`).join("")
+    + `<div class="lib-ban-foot"><button type="button" class="bp-btn txt-btn" id="solveBanClear"${n ? "" : " disabled"}>Allow all</button></div>`;
+}
+function solveBanMenu(open){
+  document.getElementById("solveBanMenu").hidden = !open;
+  document.getElementById("solveBanBtn").setAttribute("aria-expanded", open ? "true" : "false");
+  solveBanRender();
+}
+
 function readSolveOpts(){
   const side = document.getElementById("solveSide").value;
   const goal = document.getElementById("solveGoal").value;
@@ -12214,6 +12267,7 @@ function readSolveOpts(){
     side, goal, objective, ticks, checkMs,
     types: solveTypeBoxes().filter(c => c.checked && !c.disabled).map(c => c.value),
     lean: readLean(),
+    ban: solveBan(),
     budget: readBudget(),
     stock: readStock(),
     raws: stockRaw(), gemLink: gemLinked(),
@@ -12521,6 +12575,30 @@ document.getElementById("btnSolveOpts").addEventListener("click", () => {
   document.getElementById("btnSolveOpts").setAttribute("aria-expanded", open ? "true" : "false");
 });
 document.getElementById("solveSide").addEventListener("change", syncSolveSide);
+solveBanRender();
+document.getElementById("solveBan").addEventListener("click", e => {
+  const t = e.target.closest("button");
+  if (!t || t.disabled) return;
+  if (t.id === "solveBanBtn") solveBanMenu(document.getElementById("solveBanMenu").hidden);
+  else if (t.id === "solveBanClear"){ store.set(LS_SOLVE_BAN, {}); solveBanRender(); }
+});
+document.getElementById("solveBan").addEventListener("change", e => {
+  const k = e.target.dataset.solveBan;
+  if (!k) return;
+  const ban = solveBan();
+  if (e.target.checked) delete ban[k]; else ban[k] = true;
+  store.set(LS_SOLVE_BAN, ban);
+  solveBanRender();
+});
+document.addEventListener("click", e => {
+  const menu = document.getElementById("solveBanMenu");
+  if (!menu.hidden && !e.composedPath().includes(document.getElementById("solveBan"))) solveBanMenu(false);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !document.getElementById("solveBanMenu").hidden){
+    solveBanMenu(false); document.getElementById("solveBanBtn").focus();
+  }
+});
 /* which search you trust is worth remembering between visits */
 (() => {
   const sel = document.getElementById("solveAlgo");
