@@ -12497,7 +12497,7 @@ async function runSolver(){
     const over = overCaps(capsFor([], opts), []);
     if (over){
       document.getElementById("solveOut").innerHTML =
-        `<div class="note warn">The units already present eat more ${esc(over)} upkeep on the first tick than the battle upkeep budget allows, so nothing can be added beside them.</div>`;
+        `<div class="note warn">Present units above upkeep limit</div>`;
       return;
     }
     const alone = realCheck(presentRows, foeRows, opts.side, bonus, opts.goal, opts.minSurvivors,
@@ -12672,7 +12672,6 @@ function renderSolutions(out, opts, bonus, secs, present){
     /* everyone on the field: the units already present and what goes beside them */
     const field = present.concat(rows);
     const fieldUp = solveCosts(field).upkeep;
-    const presentTroops = present.reduce((t, u) => t + u.size, 0);
     const presentLost = sol.presentLost || [];
 
     const presentCards = present.map((u, k) => `
@@ -12681,7 +12680,7 @@ function renderSolutions(out, opts, bonus, secs, present){
         ${buildSprite(u.type, u.weapon, u.armor, true, {size:u.size, training:u.training, side: opts.side})}
         ${cardGear(u.weapon, u.armor)}
         <div class="mono" style="margin-top:4px;font-size:15px"><b>${u.size.toLocaleString("en-US")}</b></div>
-        <div class="small sol-reinf">Present · written off${waitOf(u) ? ` · tick ${waitOf(u) + 1}` : ""}</div>
+        <div class="small sol-reinf">Write-off${waitOf(u) ? ` · tick ${waitOf(u) + 1}` : ""}</div>
         <div class="small muted mono">${money(0)}
           ${(presentLost[k] || 0) ? `<br><span style="color:var(--atk)">−${presentLost[k].toLocaleString("en-US")} lost</span>`
                                   : `<br><span style="color:var(--good)">none lost</span>`}</div>
@@ -12713,13 +12712,12 @@ function renderSolutions(out, opts, bonus, secs, present){
           ${sol.verified ? `<span class="badge badge-info">verified</span>` : ""}
           ${(sol.ticks || 1) > 1 ? `<span class="badge badge-warning">${sol.ticks} ticks</span>` : ""}
           <span class="spacer"></span>
-          <span class="small muted">${sol.troops.toLocaleString("en-US")} troops${present.length ? ` + ${presentTroops.toLocaleString("en-US")} present` : ""} ·
+          <span class="small muted">${sol.troops.toLocaleString("en-US")} troops ·
             ${sol.wipes ? `enemy wiped${(sol.ticks || 1) > 1 ? ` on tick ${sol.ticks}` : ""}`
                         : `enemy survives${(sol.ticks || 1) > 1 ? ` all ${sol.ticks} ticks` : ""}`} ·
             ${(sol.left || 0).toLocaleString("en-US")} of yours left</span>
           ${loadBtns}
         </div>
-        ${out.enough ? `<div class="small muted" style="margin:0 0 8px">The units already present do the job on their own — nothing to raise.</div>` : ""}
         <div class="surv-grid">${presentCards}${stacks}</div>
         ${tickTable(sol)}
         <div style="margin-top:10px">
@@ -12732,7 +12730,7 @@ function renderSolutions(out, opts, bonus, secs, present){
           ${Object.keys(opts.stock || {}).length && !opts.raws ? `<div class="cost-row">
             <span class="cost-label">Equipment parts</span>
             <span class="cost-val">${resChips(c.gearRes)}</span></div>` : ""}
-          <div class="cost-row"><span class="cost-label">Upkeep / 12 h${present.length ? " (incl. present)" : ""}</span>
+          <div class="cost-row"><span class="cost-label">Upkeep / 12 h</span>
             <span class="cost-val">${resChips(fieldUp)}</span></div>
           ${(sol.ticks || 1) > 1 && sol.upTotal ? `<div class="cost-row"><span class="cost-label">Upkeep over ${sol.ticks} ticks</span>
             <span class="cost-val">${resChips(sol.upTotal)}</span></div>` : ""}
