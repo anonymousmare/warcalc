@@ -2938,6 +2938,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("warcalc.theme"))); }catch(e){}
           <input type="checkbox" id="solveReinf"> Use reinforcements</label>
         <label class="solve-reinf solve-reinf-max">Reinforcement delay cap
           <input type="number" id="solveReinfMax" min="1" max="29" value="5"></label>
+        <label class="solve-reinf">
+          <input type="checkbox" id="solvePresent"> Currently present units utilised (writeoffs)</label>
       </div>
     </div>
     <div class="solve-grid">
@@ -9752,8 +9754,12 @@ function runAlloc(srcTypes, srcSizes, srcHits, dstSize, dstDam, MAT, stride, job
    enemy in one tick can still grind them down over several. Tracking losses is
    optional at one tick but mandatory beyond it — the next tick fires from
    whatever is left. */
-function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, ticks, drift, defOwn){
-  const own = ownProfiles, foe = foeProfiles;
+function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, ticks, drift, defOwn, fixed){
+  /* units already on the field (the writeoffs) fight beside the stacks being
+     sized, at the back of our list and at a size that never moves */
+  const fx = fixed && fixed.profiles.length ? fixed.profiles : [];
+  const Ks = ownProfiles.length;
+  const own = fx.length ? ownProfiles.concat(fx) : ownProfiles, foe = foeProfiles;
   const T = Math.max(1, ticks || 1);
   const losses = wantLosses || T > 1;
   const K = own.length, M = foe.length;
@@ -9809,7 +9815,9 @@ function makeContext(ownProfiles, foeProfiles, bonusOwn, bonusFoe, wantLosses, t
   const ownArrive = own.some(u => u.arrive > 1) ? Int32Array.from(own, u => u.arrive) : null;
 
   return {
-    own, foe, K, M, wantLosses: losses, ticks: T,
+    own, foe, K, M, Ks, wantLosses: losses, ticks: T,
+    /* every size trySizes fights with: the search's own, then the fixed ones */
+    sAll: fx.length ? Float64Array.from(own, (u, i) => i < Ks ? 0 : u.size) : null,
     MO, MF, MOt, MFt, driftEnd, ownTypes, foeTypes,
     foeSize: Float64Array.from(foe, f => f.arrive > 1 ? 0 : f.size),
     foeLate: late.length ? late : null,
@@ -9865,8 +9873,13 @@ function feasContext(ctx, goal){
    is allowed them, work the same way and count among ours left.
    wantLog fills in the per-tick trace for the result card; the search itself
    runs this millions of times and skips it. */
-function trySizes(sizes, ctx, wantLog){
+function trySizes(searchSizes, ctx, wantLog){
   const K = ctx.K, M = ctx.M;
+  let sizes = searchSizes;
+  if (ctx.sAll){
+    sizes = ctx.sAll;
+    for (let i = 0; i < ctx.Ks; i++) sizes[i] = searchSizes[i];
+  }
   /* the scratch buffers are the search's; a call that hands its answer back to
      be kept — the ones that end up on screen — gets arrays of its own */
   const ownSize = ctx.sOwnSize, foeSize = ctx.sFoeSize;
@@ -10064,7 +10077,8 @@ function claimMemo(K){
 
 function makeSolver(subset, foeProfiles, o){
   const ctx = makeContext(subset.map(c => c.p), foeProfiles, o.bonusOwn, o.bonusFoe,
-                          o.wantLosses, o.ticks, o.drift, o.defOwn);
+                          o.wantLosses, o.ticks, o.drift, o.defOwn, o.fixed);
+  const fx = o.fixed, fxTot = fx ? fx.tot : 0;
   const fctx = feasContext(ctx, o.goal);
   const bitsArr = subset.map(c => c.wbits);
   const K = subset.length;
@@ -10095,6 +10109,7 @@ function makeSolver(subset, foeProfiles, o){
     for (let j = 0; j < foeProfiles.length; j++){
       let best = 0;
       for (let i = 0; i < K; i++){ const v = subset[i].perHit[j]; if (v > best) best = v; }
+      if (fx) best = Math.max(best, fixedHits(o, foeProfiles[j]));
       if (!mustDie(foeProfiles[j], o)) continue;
       if (!(best > 0)){ needHits = Infinity; break; }
       const n = Math.ceil((foeProfiles[j].size - 1e-6) / best);
@@ -10112,7 +10127,7 @@ function makeSolver(subset, foeProfiles, o){
   /* growth cut back, stack by stack, to whatever each limit still has room for */
   const fitBudget = (sz, prev) => {
     for (const cap of caps){
-      let base = 0, grow = 0;
+      let base = cap.base || 0, grow = 0;
       for (let i = 0; i < K; i++){
         const u = cap.use[i];
         base += prev[i] * u; grow += Math.max(0, sz[i] - prev[i]) * u;
@@ -10126,10 +10141,10 @@ function makeSolver(subset, foeProfiles, o){
   };
 
   /* the battle will not start with every troop held back */
-  const front = ctx.ownArrive ? sz => { for (let i = 0; i < K; i++) if (sz[i] > 0 && ctx.ownArrive[i] === 1) return true;
+  const front = ctx.ownArrive && !(fx && fx.front) ? sz => { for (let i = 0; i < K; i++) if (sz[i] > 0 && ctx.ownArrive[i] === 1) return true;
                                         return false; } : null;
   const feasible = sz => {
-    let tot = 0;
+    let tot = fxTot;
     for (let i = 0; i < K; i++) tot += sz[i];
     if (tot < needBodies || tot * T < needHits) return false;
     if (front && !front(sz)) return false;
@@ -10267,6 +10282,33 @@ function makeSolver(subset, foeProfiles, o){
 /* whether an enemy stack has to be killed for a wipe: defenders' reinforcements
    do not, since the defenders are beaten once the field is empty */
 const mustDie = (f, o) => !(f.arrive > 1) || !!o.defOwn;
+
+/* the hardest any unit already present lands on one enemy stack, at whatever
+   tick of the fight it lands hardest on: 0 with none present */
+function fixedHits(o, f){
+  const fx = o.fixed;
+  if (!fx) return 0;
+  const memo = fx.hits || (fx.hits = new Map());
+  if (memo.has(f)) return memo.get(f);
+  const T = o.drift ? Math.max(1, o.ticks || 1) : 1;
+  let best = 0;
+  for (const p of fx.profiles)
+    for (let t = 1; t <= T; t++)
+      best = Math.max(best, hitDamage(driftProfile(p, t, o.drift, true), driftProfile(f, t, o.drift, false), o.bonusOwn));
+  memo.set(f, best);
+  return best;
+}
+
+/* The units already standing on the side being solved for, when the solver is
+   told to use them: they fight as they are, their raising and their gear are
+   written off, and only their upkeep still counts against the limits. */
+function presentForce(rows){
+  rows = rows.filter(u => u.size > 0);
+  if (!rows.length) return null;
+  return {rows, profiles: rows.map(solProfile),
+          tot: rows.reduce((t, u) => t + u.size, 0),
+          front: rows.some(u => !waitOf(u))};
+}
 
 /* ---- seeds ---- */
 function seedSizes(subset, foeProfiles, o){
@@ -10441,7 +10483,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
     raws: !!opts.raws, gemLink: !!opts.gemLink,
     /* past one tick the losses drive the next tick, so they are never optional */
     wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront",
-    defOwn: opts.side === "defender"
+    defOwn: opts.side === "defender", fixed: opts.fixed || null
   };
   const needKill = o.goal !== "survive";
 
@@ -10454,7 +10496,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
 
   if (needKill){
     const dead = [];
-    foeProfiles.forEach((f, j) => { if (mustDie(f, o) && !cands.some(c => c.perHit[j] > 0)) dead.push(j); });
+    foeProfiles.forEach((f, j) => { if (mustDie(f, o) && !cands.some(c => c.perHit[j] > 0) && !fixedHits(o, f)) dead.push(j); });
     if (dead.length){
       yield {done:true, error:"Some enemy stacks take zero damage from every allowed loadout, so they cannot be killed."};
       return;
@@ -10489,6 +10531,7 @@ function* solveGen(opts, foeRows, bonusOwn, bonusFoe){
      arrive, since the fight cannot end before then. */
   const killRate = cands.map(c => foeProfiles.map((f, j) => c.perHit[j] > 0 ? c.wbits / c.perHit[j] : Infinity));
   const lowerBound = idxs => {
+    if (o.fixed) return 0;           // the present units do part of the job for nothing
     let lb = 0;
     if (needKill){
       let late = 0;
@@ -10743,7 +10786,7 @@ function deepSizer(subset, foeProfiles, o){
     for (const cap of caps){
       let use = 0;
       for (let i = 0; i < K; i++) use += dir[i] * cap.use[i];
-      if (use > 0) m = Math.min(m, cap.lim / use);
+      if (use > 0) m = Math.min(m, Math.max(0, cap.lim - (cap.base || 0)) / use);
     }
     return m;
   };
@@ -10790,7 +10833,7 @@ function deepSizer(subset, foeProfiles, o){
         for (const cap of caps){
           const users = [];
           for (let i = 0; i < K; i++) if (cap.use[i]) users.push(i);
-          for (const i of users) fill[i] += cap.lim / users.length / cap.use[i];
+          for (const i of users) fill[i] += Math.max(0, cap.lim - (cap.base || 0)) / users.length / cap.use[i];
         }
         const used = fill.filter(v => v > 0);
         const avg = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 1;
@@ -10819,7 +10862,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     bonusOwn, bonusFoe, ticks, budget: opts.budget || {}, stock: opts.stock || {}, drift: opts.drift || null,
     raws: !!opts.raws, gemLink: !!opts.gemLink,
     wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront",
-    defOwn: opts.side === "defender"
+    defOwn: opts.side === "defender", fixed: opts.fixed || null
   };
   const needKill = o.goal !== "survive";
   const rng = mulberry32(0x5eed);
@@ -10830,7 +10873,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
      pure survival run keeps the loadouts that hit hard */
   cands = pruneCandsDeep(cands, o.wantLosses, needKill || ticks > 1, opts.maxCandidates || 32, limitsOn(o));
 
-  if (needKill && foeProfiles.some((f, j) => mustDie(f, o) && !cands.some(c => c.perHit[j] > 0))){
+  if (needKill && foeProfiles.some((f, j) => mustDie(f, o) && !cands.some(c => c.perHit[j] > 0) && !fixedHits(o, f))){
     yield {done:true, error:"Some enemy stacks take zero damage from every allowed loadout, so they cannot be killed."};
     return;
   }
@@ -10839,6 +10882,7 @@ function* deepSolveGen(opts, foeRows, bonusOwn, bonusFoe){
 
   const killRate = cands.map(c => foeProfiles.map((f, j) => c.perHit[j] > 0 ? c.wbits / c.perHit[j] : Infinity));
   const lowerBound = idxs => {
+    if (o.fixed) return 0;           // the present units do part of the job for nothing
     let lb = 0;
     if (needKill){
       let late = 0;
@@ -11233,7 +11277,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
     bonusOwn, bonusFoe, ticks, budget: opts.budget || {}, stock: opts.stock || {}, drift: opts.drift || null,
     raws: !!opts.raws, gemLink: !!opts.gemLink,
     wantLosses: ticks > 1 || opts.goal !== "wipe" || opts.objective !== "upfront",
-    defOwn: opts.side === "defender"
+    defOwn: opts.side === "defender", fixed: opts.fixed || null
   };
   const needKill = o.goal !== "survive";
   const capsOn = limitsOn(o);
@@ -11255,7 +11299,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
   /* over several ticks killing them is how you live through it, so even a
      pure survival run keeps the loadouts that hit hard */
   const pool = ceLoadouts(all, o, needKill || ticks > 1);
-  if (needKill && foeProfiles.some((f, j) => mustDie(f, o) && !pool.some(c => c.perHit[j] > 0))){
+  if (needKill && foeProfiles.some((f, j) => mustDie(f, o) && !pool.some(c => c.perHit[j] > 0) && !fixedHits(o, f))){
     yield {done:true, error:"Some enemy stacks take zero damage from every allowed loadout, so they cannot be killed."};
     return;
   }
@@ -11283,7 +11327,7 @@ function* ceSolveGen(opts, foeRows, bonusOwn, bonusFoe){
      that cannot beat what is already in hand */
   const killRate = pool.map(c => foeProfiles.map((f, j) => c.perHit[j] > 0 ? c.wbits / c.perHit[j] : Infinity));
   const lowerBound = idxs => {
-    if (!needKill) return 0;
+    if (!needKill || o.fixed) return 0;
     let lb = 0;
     for (let j = 0; j < foeProfiles.length; j++){
       if (!mustDie(foeProfiles[j], o)) continue;
@@ -11889,7 +11933,8 @@ function realCheck(ownRows, foeRows, side, bonus, goal, minSurv, ticks, budget, 
     if (!foeKilled && !ownKilled && !due && !ownDue && !moving(t)) break;   // deadlock: every later tick repeats it
   }
 
-  const sc = solveCosts(ownRows), gear = lk && lk.raws ? sc.rawRes : sc.gearRes;
+  /* units already present (the first fixedN rows) are armed already: only their upkeep counts */
+  const sc = solveCosts(ownRows.slice(lk && lk.fixedN || 0)), gear = lk && lk.raws ? sc.rawRes : sc.gearRes;
   /* gems shared with the upkeep: the bill and the gear come out of one pool */
   const pooled = k => k === "gems" && lk && lk.gemLink ? (gear.gems || 0) : 0;
   const fits = !Object.keys(budget || {}).some(k => (up[k] || 0) + pooled(k) > budget[k] + 1e-9)
@@ -11904,6 +11949,8 @@ function verifyAndRepair(rows, foeRows, side, bonus, goal, minSurv, deadline, ti
   /* which stack to top up, and which to shave first, is a question about
      what this nation can spare — so it is asked in leaned bits */
   const leaned = u => troopBits(u) * leanOf(lean, u.type);
+  /* the units already present are never resized, only what goes beside them */
+  const fixedN = lk && lk.fixedN || 0;
   let v = check();
   if (!v) return null;
   let calls = 1, repaired = false;
@@ -11911,7 +11958,7 @@ function verifyAndRepair(rows, foeRows, side, bonus, goal, minSurv, deadline, ti
   if (!v.ok){                                   // short by a hair — buy the cheapest fix
     /* cheapest stack first; one already up against a limit cannot take the
        extra troops, so the next cheapest gets its turn */
-    const order = rows.map((u, i) => i).sort((a, b) => leaned(rows[a]) - leaned(rows[b]));
+    const order = rows.map((u, i) => i).filter(i => i >= fixedN).sort((a, b) => leaned(rows[a]) - leaned(rows[b]));
     let cheap = -1, base = 0, add = 1, hi = -1;
     repaired = true;
     for (const at of order){
@@ -11944,7 +11991,7 @@ function verifyAndRepair(rows, foeRows, side, bonus, goal, minSurv, deadline, ti
   }
 
   /* shave any slack back off, priciest stack first, by bisection */
-  const order = rows.map((u, i) => i).sort((a, b) => leaned(rows[b]) - leaned(rows[a]));
+  const order = rows.map((u, i) => i).filter(i => i >= fixedN).sort((a, b) => leaned(rows[b]) - leaned(rows[a]));
   for (const i of order){
     if (!rows[i].size || calls > 120 || Date.now() > deadline) continue;
     const keep = rows[i].size;
@@ -11963,7 +12010,7 @@ function verifyAndRepair(rows, foeRows, side, bonus, goal, minSurv, deadline, ti
     rows[i].size = hi;
     if (hi < keep) repaired = true;
   }
-  rows = rows.filter(u => u.size > 0);    // the last check is of the rows handed back
+  rows = rows.filter((u, i) => i < fixedN || u.size > 0);    // the last check is of the rows handed back
   v = check() || v;
   calls++;
   return {rows, v, calls, ok:true, repaired};
@@ -12140,7 +12187,13 @@ function capsFor(subset, o){
     const gear = k === "gems" && o.gemLink && o.raws
       ? subset.map(c => gearUse(c.type, c.weapon, c.armor, true)[k] || 0) : null;
     const use = gear ? up.map((v, i) => v + gear[i]) : up;
-    if (use.some(v => v > 0)) caps.push({k, lim: o.budget[k], use, up, gear, upkeep: true});
+    /* the units already present raise and arm for nothing, but they still eat:
+       base is what the ones on the field from tick 1 bill that first tick, fup
+       what each of them bills a tick it stands */
+    const fx = o.fixed;
+    const fup = fx ? fx.rows.map(u => ((UNIT_COST[u.type] || {}).upkeep || {})[k] || 0) : null;
+    const base = fx ? fx.rows.reduce((t, u, i) => t + (waitOf(u) ? 0 : u.size * fup[i]), 0) : 0;
+    if (use.some(v => v > 0) || base > 0) caps.push({k, lim: o.budget[k], use, up, gear, upkeep: true, base, fup});
   }
   for (const k of Object.keys(o.stock || {})){
     const use = subset.map(c => gearUse(c.type, c.weapon, c.armor, o.raws)[k] || 0);
@@ -12151,7 +12204,7 @@ function capsFor(subset, o){
 /* the first cap these sizes break, or null */
 const overCaps = (caps, sizes) => {
   for (const cap of caps){
-    let used = 0;
+    let used = cap.base || 0;
     for (let i = 0; i < sizes.length; i++) used += sizes[i] * cap.use[i];
     if (used > cap.lim + 1e-9) return cap.k;
   }
@@ -12164,6 +12217,8 @@ const overFight = (caps, troopTicks, sizes) => {
     let used = 0;
     for (let i = 0; i < sizes.length; i++)
       used += troopTicks[i] * cap.up[i] + (cap.gear ? sizes[i] * cap.gear[i] : 0);
+    if (cap.fup)                       // the present units, at the back of the list
+      for (let i = sizes.length; i < troopTicks.length; i++) used += troopTicks[i] * cap.fup[i - sizes.length];
     if (used > cap.lim + 1e-9) return cap.k;
   }
   return null;
@@ -12348,6 +12403,14 @@ const LS_SOLVE_REINF = "warcalc.solverReinf", LS_SOLVE_REINF_MAX = "warcalc.solv
   });
 }
 
+/* whether the units already on the solved side fight for free, kept between visits */
+const LS_SOLVE_PRESENT = "warcalc.solverPresent";
+{
+  const box = document.getElementById("solvePresent");
+  box.checked = store.get(LS_SOLVE_PRESENT, false) === true;
+  box.addEventListener("change", () => store.set(LS_SOLVE_PRESENT, box.checked));
+}
+
 function readSolveOpts(){
   const side = document.getElementById("solveSide").value;
   const goal = document.getElementById("solveGoal").value;
@@ -12374,6 +12437,7 @@ function readSolveOpts(){
     algo: ({classic: "classic", ce: "ce"})[document.getElementById("solveAlgo").value] || "deep",
     drift: solveDrift(side),
     reinf, reinfMax: clampInt(document.getElementById("solveReinfMax").value || SOLVE_REINF_WAITS, 1, 29),
+    present: document.getElementById("solvePresent").checked,
     /* over several ticks armour earns its keep even on a pure wipe: a troop
        that lives through this tick fires again in the next one */
     useArmor: ticks > 1 || goal !== "wipe" || objective !== "upfront"
@@ -12407,6 +12471,15 @@ async function runSolver(){
   }
   if (foeRows.some(u => u.size < 1)){ alert("Every unit on the fixed side needs a size of at least 1."); return; }
   if (!opts.types.length){ alert("Allow at least one unit type."); return; }
+  /* the units already on our side, written off: they fight for nothing but
+     still eat their upkeep */
+  const fixed = opts.present ? presentForce(readSide(opts.side)) : null;
+  opts.fixed = fixed;
+  const presentRows = fixed ? fixed.rows : [];
+  if (fixed && !fixed.front && opts.ticks < 2){
+    alert("Every unit already present is held back as a reinforcement, so with 1 tick allowed none of them would fight. Allow more ticks, or untick using the present units.");
+    return;
+  }
   const lastIn = Math.max(0, ...foeRows.map(waitOf)) + 1;
   if (opts.side === "defender" && opts.goal !== "survive" && opts.ticks < lastIn && lastIn > 1){
     alert(`The ${foeSide}s' last reinforcements only join on tick ${lastIn}, so they cannot be wiped in ${opts.ticks} tick${opts.ticks === 1 ? "" : "s"}. Allow ${lastIn} ticks or more.`);
@@ -12417,6 +12490,27 @@ async function runSolver(){
   const bonusYes = bonus === "Yes";
   const bonusOwn = opts.side === "attacker" ? bonusYes : false;
   const bonusFoe = opts.side === "attacker" ? false : bonusYes;
+
+  const lk = Object.assign({}, opts, {fixedN: presentRows.length});
+  if (fixed){
+    /* their upkeep alone already past a limit leaves nothing to add */
+    const over = overCaps(capsFor([], opts), []);
+    if (over){
+      document.getElementById("solveOut").innerHTML =
+        `<div class="note warn">Present units above upkeep limit</div>`;
+      return;
+    }
+    const alone = realCheck(presentRows, foeRows, opts.side, bonus, opts.goal, opts.minSurvivors,
+                            opts.ticks, opts.budget, opts.stock, opts.drift, lk);
+    if (alone && alone.ok){
+      const sol = {live: [], troops: 0, upfront: 0, burned: 0, metric: 0, score: 0, verified: true,
+                   wipes: alone.wipe, left: alone.left, ticks: alone.ticks || 1, tickLog: alone.log,
+                   upTotal: alone.up, presentLost: alone.lost};
+      renderSolutions({results: [sol], candCount: 0, comboCount: 0, refined: 0, shortlisted: 0, enough: true},
+                      opts, bonus, 0, presentRows);
+      return;
+    }
+  }
 
   solveBusy = true; solveHalt = false;
   document.getElementById("solveProg").style.display = "";
@@ -12455,17 +12549,21 @@ async function runSolver(){
     const keep = [];
     for (const sol of last.results){
       if (Date.now() > deadline){
-        const v = realCheck(solRows(sol, opts.training), foeRows, opts.side, bonus, opts.goal,
-          opts.minSurvivors, opts.ticks, opts.budget, opts.stock, opts.drift, opts);
-        if (v){ sol.upTotal = v.up; sol.ticks = v.ticks; }
+        const v = realCheck(presentRows.concat(solRows(sol, opts.training)), foeRows, opts.side, bonus, opts.goal,
+          opts.minSurvivors, opts.ticks, opts.budget, opts.stock, opts.drift, lk);
+        if (v){ sol.upTotal = v.up; sol.ticks = v.ticks; sol.presentLost = v.lost.slice(0, presentRows.length); }
         keep.push(sol);
         continue;
       }
       await breathe();
-      const rows = solRows(sol, opts.training);
-      const fix = verifyAndRepair(rows, foeRows, opts.side, bonus, opts.goal,
-                                  opts.minSurvivors, deadline, opts.ticks, opts.lean, opts.budget, opts.stock, opts.drift, opts);
-      if (!fix || !fix.ok) continue;
+      const rows = presentRows.map(u => Object.assign({}, u)).concat(solRows(sol, opts.training));
+      const fix0 = verifyAndRepair(rows, foeRows, opts.side, bonus, opts.goal,
+                                  opts.minSurvivors, deadline, opts.ticks, opts.lean, opts.budget, opts.stock, opts.drift, lk);
+      if (!fix0 || !fix0.ok) continue;
+      /* the present units ride at the front of the replay; the answer is what goes beside them */
+      const nP = presentRows.length;
+      sol.presentLost = fix0.v.lost.slice(0, nP);
+      const fix = {rows: fix0.rows.slice(nP), v: Object.assign({}, fix0.v, {lost: fix0.v.lost.slice(nP)})};
       sol.live = fix.rows.map((u, i) => ({c:{type:u.type, weapon:u.weapon, armor:u.armor, wait: waitOf(u),
         bits: troopBits(u)}, size:u.size, lost: fix.v.lost[i] ?? 0}));
       sol.troops = fix.rows.reduce((s, u) => s + u.size, 0);
@@ -12506,7 +12604,7 @@ async function runSolver(){
     document.getElementById("solveOut").innerHTML = `<div class="note warn">${esc(last.error)}</div>`;
     return;
   }
-  renderSolutions(last, opts, bonus, (performance.now() - started) / 1000);
+  renderSolutions(last, opts, bonus, (performance.now() - started) / 1000, presentRows);
 }
 
 /* ---- output ------------------------------------------------------- */
@@ -12538,13 +12636,14 @@ function tickTable(sol){
     </details>`;
 }
 
-function renderSolutions(out, opts, bonus, secs){
+function renderSolutions(out, opts, bonus, secs, present){
+  present = present || [];
   const el = document.getElementById("solveOut");
   if (!out.results || !out.results.length){
     el.innerHTML = `<div class="note warn">No solution found</div>`;
     return;
   }
-  solveLast = {results: out.results, training: opts.training, side: opts.side};
+  solveLast = {results: out.results, training: opts.training, side: opts.side, present: present.length > 0};
   const dr = opts.drift;
   el.classList.toggle("drain-on", !!dr);
   const drainNote = !dr ? "" : `
@@ -12570,6 +12669,22 @@ function renderSolutions(out, opts, bonus, secs){
     const rows = solRows(sol, opts.training);
     const c = solveCosts(rows);
     const lostTroops = sol.live.reduce((s, l) => s + (l.lost || 0), 0);
+    /* everyone on the field: the units already present and what goes beside them */
+    const field = present.concat(rows);
+    const fieldUp = solveCosts(field).upkeep;
+    const presentLost = sol.presentLost || [];
+
+    const presentCards = present.map((u, k) => `
+      <div class="surv-card sol-present ${opts.side === "defender" ? "surv-def" : "surv-atk"}" style="min-width:118px"
+        ${pickAttrs(u.type, u.weapon, u.armor, u.size, u.training)}>
+        ${buildSprite(u.type, u.weapon, u.armor, true, {size:u.size, training:u.training, side: opts.side})}
+        ${cardGear(u.weapon, u.armor)}
+        <div class="mono" style="margin-top:4px;font-size:15px"><b>${u.size.toLocaleString("en-US")}</b></div>
+        <div class="small sol-reinf">Write-off${waitOf(u) ? ` · tick ${waitOf(u) + 1}` : ""}</div>
+        <div class="small muted mono">${money(0)}
+          ${(presentLost[k] || 0) ? `<br><span style="color:var(--atk)">−${presentLost[k].toLocaleString("en-US")} lost</span>`
+                                  : `<br><span style="color:var(--good)">none lost</span>`}</div>
+      </div>`).join("");
 
     const stacks = rows.map((u, k) => `
       <div class="surv-card ${opts.side === "defender" ? "surv-def" : "surv-atk"}" style="min-width:118px"
@@ -12583,6 +12698,9 @@ function renderSolutions(out, opts, bonus, secs){
                                     : `<br><span style="color:var(--good)">none lost</span>`}</div>
       </div>`).join("");
 
+    const loadBtns = !rows.length ? "" : `
+          <button class="btn btn-xs btn-warning" data-sol-load="${i}">${present.length ? "Add to" : "Load into"} ${esc(opts.side === "defender" ? "defenders" : "attackers")}</button>
+          <button class="btn btn-xs" data-sol-run="${i}">${present.length ? "Add" : "Load"} &amp; resolve</button>`;
     return `
       <div class="well" style="margin-bottom:12px">
         <div class="panel-head" style="margin-bottom:10px">
@@ -12598,10 +12716,9 @@ function renderSolutions(out, opts, bonus, secs){
             ${sol.wipes ? `enemy wiped${(sol.ticks || 1) > 1 ? ` on tick ${sol.ticks}` : ""}`
                         : `enemy survives${(sol.ticks || 1) > 1 ? ` all ${sol.ticks} ticks` : ""}`} ·
             ${(sol.left || 0).toLocaleString("en-US")} of yours left</span>
-          <button class="btn btn-xs btn-warning" data-sol-load="${i}">Load into ${esc(opts.side === "defender" ? "defenders" : "attackers")}</button>
-          <button class="btn btn-xs" data-sol-run="${i}">Load &amp; resolve</button>
+          ${loadBtns}
         </div>
-        <div class="surv-grid">${stacks}</div>
+        <div class="surv-grid">${presentCards}${stacks}</div>
         ${tickTable(sol)}
         <div style="margin-top:10px">
           <div class="cost-row"><span class="cost-label">Raise army</span>
@@ -12614,14 +12731,14 @@ function renderSolutions(out, opts, bonus, secs){
             <span class="cost-label">Equipment parts</span>
             <span class="cost-val">${resChips(c.gearRes)}</span></div>` : ""}
           <div class="cost-row"><span class="cost-label">Upkeep / 12 h</span>
-            <span class="cost-val">${resChips(c.upkeep)}</span></div>
+            <span class="cost-val">${resChips(fieldUp)}</span></div>
           ${(sol.ticks || 1) > 1 && sol.upTotal ? `<div class="cost-row"><span class="cost-label">Upkeep over ${sol.ticks} ticks</span>
             <span class="cost-val">${resChips(sol.upTotal)}</span></div>` : ""}
-          ${unitsBlock(rows)}
+          ${unitsBlock(field)}
           <div class="cost-row" style="margin-top:6px;padding-top:7px;border-top:1px solid rgba(var(--lo),.35)">
             <span class="cost-label" style="color:var(--text)">Total</span>
             <span class="cost-val bits" style="font-size:13px">${money(c.total)}</span></div>
-          ${satRow(troopTotal(rows))}
+          ${satRow(troopTotal(field))}
           <div class="cost-row"><span class="cost-label">Value burned</span>
             <span class="cost-val bits">${money(sol.burned)} <span class="muted small">${lostTroops.toLocaleString("en-US")} troops</span></span></div>
         </div>
@@ -12630,11 +12747,13 @@ function renderSolutions(out, opts, bonus, secs){
 
   el.innerHTML = `${drainNote}
     <div class="small muted" style="margin:10px 0 8px">
-      Cheapest ${esc(sideWord)} found · ${out.candCount} loadouts survived pruning ·
+      ${out.enough ? `Present sufficient, search cancelled` : `
+      Cheapest ${esc(sideWord)} found ·
+      ${out.candCount} loadouts survived pruning ·
       ${out.comboCount.toLocaleString("en-US")} combinations considered${out.beam ? ` (beam search, up to ${out.maxStacks} stacks)` : ""} ·
       ${out.ce ? "cross-entropy search · " : out.deep ? "deep search · " : ""}
       ${out.refined} of ${out.shortlisted} shortlisted forces deeply refined ·
-      ${secs.toFixed(1)}s${opts.ticks > 1 ? ` · up to ${opts.ticks} ticks` : ""}
+      ${secs.toFixed(1)}s`}${opts.ticks > 1 ? ` · up to ${opts.ticks} ticks` : ""}
     </div>
     ${leanNote}
     ${card(out.results[0], 0)}
@@ -12652,7 +12771,11 @@ function renderSolutions(out, opts, bonus, secs){
 
 function applySolution(i, alsoRun){
   if (!solveLast || !solveLast.results[i]) return;
-  setSide(solveLast.side, solRows(solveLast.results[i], solveLast.training));
+  if (solveLast.present){
+    /* the units already there stay as they are; the answer goes in beside them */
+    solRows(solveLast.results[i], solveLast.training).forEach(u => makeRow(solveLast.side, u));
+    refreshCounts();
+  } else setSide(solveLast.side, solRows(solveLast.results[i], solveLast.training));
   scheduleSave();
   if (alsoRun) document.getElementById("btnRun").click();
 }
