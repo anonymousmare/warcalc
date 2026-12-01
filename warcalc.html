@@ -12747,8 +12747,8 @@ function renderSolutions(out, opts, bonus, secs, present){
 
   el.innerHTML = `${drainNote}
     <div class="small muted" style="margin:10px 0 8px">
-      ${out.enough ? `The present ${present.length === 1 ? "stack already does" : present.length + " stacks already do"} it · nothing searched` : `
-      Cheapest ${esc(sideWord)} found${present.length ? ` beside ${present.length} present stack${present.length === 1 ? "" : "s"} (written off)` : ""} ·
+      ${out.enough ? `Present sufficient, search cancelled` : `
+      Cheapest ${esc(sideWord)} found ·
       ${out.candCount} loadouts survived pruning ·
       ${out.comboCount.toLocaleString("en-US")} combinations considered${out.beam ? ` (beam search, up to ${out.maxStacks} stacks)` : ""} ·
       ${out.ce ? "cross-entropy search · " : out.deep ? "deep search · " : ""}
