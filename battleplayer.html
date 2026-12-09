@@ -1180,18 +1180,33 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   // ---- the video: the screen at 30 frames a second, with the game's sounds ----
   function startVideo() {
     if (!window.MediaRecorder || !screen.captureStream) throw new Error("this browser can't record video");
-    var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    // (VP8 before VP9: VP9 is too slow to encode live and drops frames)
+    var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
     var type = types.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
     if (!type) throw new Error("this browser can't record video");
-    var stream = screen.captureStream(30), ac = window.__bpAudio;
+    // Recorded from a copy of the screen at 2 or 3 video pixels per art
+    // pixel (a whole share of the screen's own, so every pixel stays square),
+    // whatever the zoom: a big screen is too much to encode live, and drops
+    // frames. A frame is sent each time the screen is drawn, so none is
+    // caught half drawn or sent twice.
+    var VK = K <= 3 ? Math.max(2, K) : [3, 2].filter(function (d) { return K % d === 0; })[0] || 3;
+    var rc = document.createElement('canvas'); rc.width = TW * VK; rc.height = AH * VK;
+    var rg = rc.getContext('2d'); rg.imageSmoothingEnabled = false;
+    var stream = rc.captureStream(0), track = stream.getVideoTracks()[0], on = true, ac = window.__bpAudio;
+    (function copy() {
+      if (!on) return;
+      rg.drawImage(screen, 0, 0, rc.width, rc.height);
+      if (track.requestFrame) track.requestFrame(); else if (stream.requestFrame) stream.requestFrame();
+      requestAnimationFrame(copy);
+    })();
     if (ac && ac.__tap) ac.__tap.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
-    var chunks = [], rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 8e6});
+    var chunks = [], rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 6e6});
     rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     rec.start(1000);
     var done = null;
     return {stop: function () {
       return done || (done = new Promise(function (ok) {
-        rec.onstop = function () { stream.getVideoTracks().forEach(function (t) { t.stop(); }); ok({blob: new Blob(chunks, {type: type.split(';')[0]}), ext: type.indexOf('video/mp4') === 0 ? 'mp4' : 'webm'}); };
+        rec.onstop = function () { on = false; stream.getVideoTracks().forEach(function (t) { t.stop(); }); ok({blob: new Blob(chunks, {type: type.split(';')[0]}), ext: type.indexOf('video/mp4') === 0 ? 'mp4' : 'webm'}); };
         if (rec.state === 'inactive') rec.onstop(); else rec.stop();
       }));
     }};
