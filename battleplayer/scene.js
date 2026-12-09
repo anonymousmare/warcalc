@@ -672,9 +672,16 @@ window.ClopScene = function (o) {
   // One figure of u (as play() takes it) on g, outside any fight: on its
   // feet at x (in art pixels; the ground line is its layout's), moving,
   // facing right, with its shadow. For a victory parade and the like.
-  function paradeFigure(g, u, x, now, t0) {
+  // vol > 0: its moving sound too, that much quieter ("frames": a step on
+  // each of its frames; otherwise its loop, until paradeQuiet(u)).
+  function paradeSide(u) { if (!u._side || u._L !== L) { u._side = sideOf(u, true, 10); u._L = L; } return u._side; }
+  // how fast u drives, in art px per ms: its own driving in (its layout's
+  // "enter"), or a walking pace if it doesn't drive in
+  function paradeSpeed(u) { L = o.layout(); var e = enterOf(paradeSide(u).type); return e && e.dx ? Math.abs(e.dx) / e.ms : 0.06; }
+  function paradeQuiet(u) { if (u._loop) { u._loop.stop(0, 300); u._loop = null; } }
+  function paradeFigure(g, u, x, now, t0, vol) {
     L = o.layout();
-    var side = sideOf(u, true, 10), lay = side.lay, slot = lay.slots[0] || [0, 120], y = slot[1], bob = u.bob || 0;
+    var side = paradeSide(u), lay = side.lay, slot = lay.slots[0] || [0, 120], y = slot[1], bob = u.bob || 0;
     if (lay.hover) y += Math.round(Math.sin(now / 260 + bob) * 2);
     else if (KIND[side.type] === 'ships') y += Math.round(Math.sin(now / 300 + bob));
     if (KIND[side.type] !== 'ships' && ART.shadow) g.drawImage(ART.shadow, Math.round(x - ART.shadow.width / 2), Math.round((lay.hover ? L.shadowY : slot[1]) - ART.shadow.height / 2));
@@ -682,6 +689,13 @@ window.ClopScene = function (o) {
     g.save(); g.translate(Math.round(x), y); if (mirrored(side)) g.scale(-1, 1);
     if (meta) {
       var fr = stripFrame(meta, now - t0, true), ft = footOf(side), org = unitOrg(meta), pd = partDraws(side.type, 'move', fr.i, function () { return -1; });
+      var c = vol > 0 && ucfg(side.type).moveSound;
+      if (c && c.file) {
+        var v = (c.volume === undefined ? 1 : +c.volume) * vol;
+        if (c.mode === 'frames') { if (fr.i !== u._fr && (!c.frames || !c.frames.length || c.frames.indexOf(fr.i) >= 0)) playSound(c.file, 0, v); }
+        else if (!u._loop) u._loop = holdLoop(c.file, v, (u.bob || 0) % 1);
+      }
+      u._fr = fr.i;
       g.translate(-ft[0], -ft[1]);
       drawParts(g, pd, true);
       g.drawImage(meta.img, fr.i * meta.w, 0, meta.w, meta.h, org[0], org[1], meta.w, meta.h);
@@ -1170,6 +1184,7 @@ window.ClopScene = function (o) {
     deathStyle: function (type) { L = o.layout(); return deathStyle(type); },
     moveLayers: function (type) { L = o.layout(); return moveLayers(type); },
     enterOf: function (type) { L = o.layout(); return enterOf(type); },
-    SCENE: SCENE, ART: ART, sceneArt: sceneArt, drawBg: drawBg, paradeFigure: paradeFigure
+    SCENE: SCENE, ART: ART, sceneArt: sceneArt, drawBg: drawBg, paradeFigure: paradeFigure, paradeSpeed: paradeSpeed, paradeQuiet: paradeQuiet,
+    loadSounds: function (u) { L = o.layout(); var c = ucfg(paradeSide(u).type).moveSound; return c && c.file ? loadSound(c.file) : Promise.resolve(); }
   };
 };
