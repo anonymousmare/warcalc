@@ -659,11 +659,23 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   // resources and the bits), across the whole screen, the columns included
   // ---- the victory parade: one of each stack left standing drives left to
   // right across plains as wide as the screen, under who won ----
-  // each at its own driving speed (as it drives into a fight), its moving
-  // sound played very quietly
-  var PARADE = {gap: 72, lead: 50, vol: 0.3}; // art px between units, off screen at the start; sound volume
-  function paradeMs(units) { // until the last is off screen (at 1x)
-    return Math.max.apply(null, units.map(function (u, i) { return (TW + PARADE.lead * 2 + i * PARADE.gap) / engine.paradeSpeed(u); }));
+  // Each drives at its own speed (as it drives into a fight; each unit type
+  // a little faster or slower, at random, each time), the slowest in front,
+  // its moving sound played very quietly. Units that don't drive into a
+  // fight stand still, spread across the plains.
+  var PARADE = {gap: 72, lead: 50, vol: 0.3, // art px between units, off screen at the start; sound volume
+    vary: 0.15, quick: {Griffin: 4}, quiet: {cavalry: 0.25}, lift: {pegasi: -26}}; // speed up to 15% either way; by armour, type, type
+  function paradeSetup(P) { // once the units' art is in
+    var vary = {};
+    P.units.forEach(function (u) {
+      if (!(u.type in vary)) vary[u.type] = 1 + (Math.random() * 2 - 1) * PARADE.vary;
+      u.v = engine.paradeSpeed(u) * vary[u.type] * (PARADE.quick[u.armor] || 1); // art px per ms (0: stands)
+    });
+    P.moving = P.units.filter(function (u) { return u.v > 0; }).sort(function (a, c) { return a.v - c.v; });
+    P.still = P.units.filter(function (u) { return !(u.v > 0); });
+  }
+  function paradeMs(P) { // until the last is off screen (at 1x)
+    return Math.max.apply(null, [2500].concat(P.moving.map(function (u, i) { return (TW + PARADE.lead * 2 + i * PARADE.gap) / u.v; })));
   }
   function drawParade(P, now) {
     var sp = +$('speed').value || 1, el = Math.max(0, now - P.t0) * sp / 1000;
@@ -676,9 +688,12 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         else g.drawImage(bg, x, 0);
       }
     } else { g.fillStyle = '#6aa84f'; g.fillRect(0, 0, TW, 160); }
-    P.units.forEach(function (u, i) {
-      var x = -PARADE.lead - i * PARADE.gap + el * 1000 * engine.paradeSpeed(u);
-      if (x > -60 && x < TW + 60) engine.paradeFigure(g, u, x, now, P.t0 - i * 137, PARADE.vol);
+    P.still.forEach(function (u, i) {
+      engine.paradeFigure(g, u, Math.round(TW * (i + 1) / (P.still.length + 1)), now, P.t0 - i * 137, 0, {still: true, dy: PARADE.lift[u.type] || 0});
+    });
+    P.moving.forEach(function (u, i) {
+      var x = -PARADE.lead - i * PARADE.gap + el * 1000 * u.v;
+      if (x > -60 && x < TW + 60) engine.paradeFigure(g, u, x, now, P.t0 - i * 137, PARADE.vol * (PARADE.quiet[u.type] || 1), {dy: PARADE.lift[u.type] || 0});
       else if (x >= TW + 60) engine.paradeQuiet(u);
     });
     g.restore();
@@ -693,7 +708,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     var title = a.length && !d.length ? 'Attackers won' : d.length && !a.length ? 'Defenders won' : 'Both sides still standing';
     var rgb = a.length && !d.length ? RED : d.length && !a.length ? BLUE : WHITE;
     a.concat(d).slice(0, 12).forEach(function (s, i) {
-      list.push({id: -10 - i, team: s.side === 'attacker' ? 1 : 0, type: lower(s.type), hp: 10, x: 0, y: 0, tile: 'plains', combo: comboOf(s), bob: i * 1.7});
+      list.push({id: -10 - i, team: s.side === 'attacker' ? 1 : 0, type: lower(s.type), hp: 10, x: 0, y: 0, tile: 'plains', combo: comboOf(s), bob: i * 1.7, armor: s.armorName});
     });
     return {title: title, rgb: rgb, units: list, b: b};
   }
@@ -1130,8 +1145,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       if (P) {
         await Promise.all(P.units.map(function (u) { return u.combo ? engine.combo(u.combo).catch(function () {}) : null; }));
         await Promise.race([Promise.all(P.units.map(function (u) { return engine.loadSounds(u).catch(function () {}); })), sleep(2000)]);
-        P.t0 = performance.now(); paradeView = P;
-        endMs = paradeMs(P.units) / (+$('speed').value || 1);
+        paradeSetup(P); P.t0 = performance.now(); paradeView = P;
+        endMs = paradeMs(P) / (+$('speed').value || 1);
       } else lossView = b;
       var la = b.losses.attacker, ld = b.losses.defender;
       $('bnote').textContent = 'Done: attackers lost ' + la.troops.toLocaleString('en-US') + ' troops (' + short(la.bits) + ' bits), defenders ' + ld.troops.toLocaleString('en-US') + ' (' + short(ld.bits) + ' bits).' + (b.stop === 'cap' ? ' warcalc stops a battle at its tick limit.' : '');

@@ -674,21 +674,26 @@ window.ClopScene = function (o) {
   // facing right, with its shadow. For a victory parade and the like.
   // vol > 0: its moving sound too, that much quieter ("frames": a step on
   // each of its frames; otherwise its loop, until paradeQuiet(u)).
+  // opt: {still: standing, not moving (and silent); dy: that much lower
+  // (up, if less than 0), its shadow staying on the ground}
   function paradeSide(u) { if (!u._side || u._L !== L) { u._side = sideOf(u, true, 10); u._L = L; } return u._side; }
   // how fast u drives, in art px per ms: its own driving in (its layout's
   // "enter"), or a walking pace if it doesn't drive in
-  function paradeSpeed(u) { L = o.layout(); var e = enterOf(paradeSide(u).type); return e && e.dx ? Math.abs(e.dx) / e.ms : 0.06; }
+  // (0: it doesn't drive in, so it stands)
+  function paradeSpeed(u) { L = o.layout(); var e = enterOf(paradeSide(u).type); return e && e.dx ? Math.abs(e.dx) / e.ms : 0; }
   function paradeQuiet(u) { if (u._loop) { u._loop.stop(0, 300); u._loop = null; } }
-  function paradeFigure(g, u, x, now, t0, vol) {
+  function paradeFigure(g, u, x, now, t0, vol, opt) {
+    opt = opt || {};
     L = o.layout();
-    var side = paradeSide(u), lay = side.lay, slot = lay.slots[0] || [0, 120], y = slot[1], bob = u.bob || 0;
+    var side = paradeSide(u), lay = side.lay, slot = lay.slots[0] || [0, 120], y = slot[1] + (opt.dy || 0), bob = u.bob || 0;
     if (lay.hover) y += Math.round(Math.sin(now / 260 + bob) * 2);
     else if (KIND[side.type] === 'ships') y += Math.round(Math.sin(now / 300 + bob));
     if (KIND[side.type] !== 'ships' && ART.shadow) g.drawImage(ART.shadow, Math.round(x - ART.shadow.width / 2), Math.round((lay.hover ? L.shadowY : slot[1]) - ART.shadow.height / 2));
-    var meta = UNITS[side.key + '_move'] || UNITS[side.key + '_idle'];
+    var anim = opt.still ? 'idle' : 'move', meta = UNITS[side.key + '_' + anim] || UNITS[side.key + '_idle'];
+    if (opt.still) vol = 0;
     g.save(); g.translate(Math.round(x), y); if (mirrored(side)) g.scale(-1, 1);
     if (meta) {
-      var fr = stripFrame(meta, now - t0, true), ft = footOf(side), org = unitOrg(meta), pd = partDraws(side.type, 'move', fr.i, function () { return -1; });
+      var fr = stripFrame(meta, now - t0, true), ft = footOf(side), org = unitOrg(meta), pd = partDraws(side.type, anim, fr.i, function () { return -1; });
       var c = vol > 0 && ucfg(side.type).moveSound;
       if (c && c.file) {
         var v = (c.volume === undefined ? 1 : +c.volume) * vol;
