@@ -357,18 +357,6 @@ main{max-width:980px;margin:0 auto}
 .zoom,.picker{display:flex;flex-wrap:wrap;gap:0}
 .zoom .btn{min-width:38px}
 :is(.zoom,.picker) .btn.on{background-image:linear-gradient(to bottom,var(--btn-default-b),var(--btn-default-a));color:var(--strong);box-shadow:inset 0 0 0 1px var(--accent)}
-/* the screen, with what's up next down each side of it */
-.arena{display:flex;justify-content:center;align-items:flex-start;gap:8px;margin:0 0 14px}
-.arena #stage{margin:0;flex:none}
-.queue{flex:0 0 98px;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.25;color:var(--text-dim)}
-.arena.narrow .queue{display:none}
-.queue .q{height:80px;box-sizing:border-box;padding:3px 2px;text-align:center;overflow:hidden;border:1px solid var(--border);opacity:.5}
-.queue .q.atk{border-color:var(--atk,#c62828)}
-.queue .q.def{border-color:var(--def,#2a5bd7)}
-.queue .q.now{opacity:1;border-width:2px;padding:2px 1px}
-.queue .q img{width:80px;height:50px;image-rendering:pixelated;display:block;margin:0 auto}
-.queue .q span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.queue .more{text-align:center}
 #stage{margin:0 auto 14px;max-width:100%;overflow-x:auto;background:#000;border:1px solid var(--border)}
 #screen{display:block;margin:0 auto;image-rendering:pixelated;image-rendering:crisp-edges}
 .sides{display:grid;grid-template-columns:1fr auto 1fr;gap:12px}
@@ -439,7 +427,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   <span class="picker" id="themes" title="the page's colours"></span>
   <span class="zoom" id="zoom" title="each art pixel as 1, 2, 3 or 4 pixels"><button class="btn" data-z="1">1x</button><button class="btn" data-z="2">2x</button><button class="btn" data-z="3">3x</button><button class="btn" data-z="4">4x</button></span>
  </div>
- <div class="arena"><div class="queue" id="qL" title="who shoots, now and next"></div><div id="stage"><canvas id="screen" width="240" height="172"></canvas></div><div class="queue" id="qR" title="who they shoot at, now and next"></div></div>
+ <div id="stage"><canvas id="screen" width="240" height="172"></canvas></div>
  <section class="panel" id="battle"><div class="panel-head"><h2>Battle from CurioCalc</h2></div>
   <textarea id="code" spellcheck="false" placeholder="Paste a battle code (it starts with +) or a preset string, or load a CurioCalc battle file"></textarea>
   <div class="bar battlebar">
@@ -530,22 +518,22 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   var screen = $('screen'), g = screen.getContext('2d');
   // the screen: a strip for the names, then the 240x160 fight under it
   var BAND = 12, AW = 240, AH = 160 + BAND;
+  // a battle adds a column down each side: who's shooting now and next on
+  // the left, who they shoot at on the right (QW art pixels each; 0 for one fight)
+  var QCOL = 86, QW = 0, TW = AW;
 
   // zoom: each art pixel is 1-4 CSS pixels, drawn at whole device pixels
   // (nearest neighbour, nothing in between)
   var DPR = window.devicePixelRatio || 1, zoom, K = 1;
   function setZoom(z) {
     zoom = z; K = Math.max(1, Math.round(z * DPR));
-    screen.width = AW * K; screen.height = AH * K;
-    screen.style.width = (AW * z) + 'px'; screen.style.height = (AH * z) + 'px';
-    $('stage').style.width = (AW * z + 2) + 'px';
+    screen.width = TW * K; screen.height = AH * K;
+    screen.style.width = (TW * z) + 'px'; screen.style.height = (AH * z) + 'px';
+    $('stage').style.width = (TW * z + 2) + 'px';
     [].forEach.call($('zoom').children, function (b) { b.classList.toggle('on', +b.dataset.z === z); });
     store('clopbattleplayer.zoom', String(z));
-    roomForQueue();
   }
-  // the up-next columns go when there's no room for them beside the screen
-  function roomForQueue() { var a = document.querySelector('.arena'); a.classList.toggle('narrow', a.clientWidth < AW * zoom + 2 + 2 * (98 + 8)); }
-  window.addEventListener('resize', roomForQueue);
+  function columns(on) { var q = on ? QCOL : 0; if (q === QW) return; QW = q; TW = AW + 2 * QW; setZoom(zoom); }
   // the theme: always on show; kept in this browser for this page only
   var themes = typeof THEMES === 'object' ? THEMES : {grey: 'Grey'};
   Object.keys(themes).forEach(function (t) {
@@ -565,7 +553,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     layout: function () { return Object.assign({}, L, {oneSprite: '', sameArt: !!L.oneSprite}); },
     scenes: function () { return PLAYER.scenes; }, sceneVariant: function () { return $('variant').checked ? true : null; },
     speed: function () { return +$('speed').value || 1; },
-    fit: function () { return {x: 0, y: BAND * K, k: K}; }, equipIds: function () { return PLAYER.ids; }, soundDirs: function () { return PLAYER.soundDirs; }});
+    fit: function () { return {x: QW * K, y: BAND * K, k: K}; }, equipIds: function () { return PLAYER.ids; }, soundDirs: function () { return PLAYER.soundDirs; }});
   var ready = Promise.all([engine.ready,
     fetch('images/scene/layout.json').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { merge(L, j); }).catch(function () {})
       .then(function () { return fetch('images/units/combos.json'); }).then(function (r) { return r && r.ok ? r.json() : {}; })
@@ -625,10 +613,13 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     var l = fitText(left, 116, lrgb || WHITE), r = fitText(right, 116, rrgb || WHITE);
     put(l, 1, Math.floor((BAND - l.height) / 2)); put(r, AW - 1 - r.width, Math.floor((BAND - r.height) / 2));
   }
-  (function overlay() {
+  (function overlay(now) {
     g.imageSmoothingEnabled = false;
+    g.save(); g.translate(QW * K, 0); // the fight's own 240 pixels
     if (lossView) drawLosses(lossView);
     else if (names) band(names[0], names[1]);
+    g.restore();
+    drawQueue(now || performance.now());
     // whatever is still see-through (the scene sliding, the gaps between fights) is black
     g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000'; g.fillRect(0, 0, screen.width, screen.height);
     g.globalCompositeOperation = 'source-over';
@@ -758,7 +749,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   async function fight(rec) {
     if (busy) return false;
-    setBusy(true); $('note').textContent = ''; lossView = null;
+    setBusy(true); $('note').textContent = ''; lossView = null; columns(false); showQueue(null);
     try {
       var a = unit('atk', -1, 1), d = unit('def', -2, 0);
       var dmg = Math.max(0, +$('dmg').value || 0), ctr = Math.max(0, +$('ctr').value || 0);
@@ -891,26 +882,45 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   $('musicoff').onclick = function () { music.set(null); musicDb('readwrite', function (st) { return st.delete('track'); }); };
   $('mvol').addEventListener('input', function () { music.volume(); });
 
-  // ---- up next: warcalc's picture of each stack, the one shooting down the
-  // left and its target down the right, this exchange first ----
-  function queueItem(u, rem, now) {
-    var d = document.createElement('div'), im = new Image(), n = document.createElement('span'), c = document.createElement('span');
-    d.className = 'q ' + (u.side === 'attacker' ? 'atk' : 'def') + (now ? ' now' : '');
-    im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onerror = function () { im.style.visibility = 'hidden'; };
-    if (u.pic) im.src = u.pic;
-    n.textContent = nameOf(u); c.textContent = Math.round(rem).toLocaleString('en-US') + ' troops';
-    d.title = nameOf(u) + ' (' + u.side + ')';
-    d.appendChild(im); d.appendChild(n); d.appendChild(c);
-    return d;
+  // ---- up next: warcalc's picture of each stack (sprites/, from CLOP's
+  // clop/images), the one shooting down the left and its target down the
+  // right, this exchange at the top; the list slides up a row each exchange ----
+  var SPRITE = {}, Q = null, QROW = 68, QSLIDE = 320;
+  function spriteFile(url) { var p = String(url || '').split('/'); return p.length > 1 ? p[p.length - 2] + '/' + p[p.length - 1] : ''; }
+  function loadSprites(urls) {
+    return Promise.all(urls.map(function (u) {
+      var f = spriteFile(u); if (!f || SPRITE[f] !== undefined) return null;
+      SPRITE[f] = null;
+      return new Promise(function (ok) { var im = new Image(); im.onload = function () { SPRITE[f] = im; ok(); }; im.onerror = function () { ok(); }; im.src = 'sprites/' + f; });
+    }));
   }
-  function showQueue(ex, k) {
-    $('qL').innerHTML = $('qR').innerHTML = '';
-    if (!ex) return;
-    var rows = Math.max(1, Math.floor((AH * zoom + 4) / 84)), end = Math.min(ex.length, k + rows);
-    if (ex.length > end) end--; // room for the "+N more" line
-    for (var j = k; j < end; j++) { $('qL').appendChild(queueItem(ex[j].A, ex[j].remA, j === k)); $('qR').appendChild(queueItem(ex[j].D, ex[j].remD, j === k)); }
-    if (ex.length > end) ['qL', 'qR'].forEach(function (id) { var m = document.createElement('div'); m.className = 'more'; m.textContent = '+' + (ex.length - end) + ' more'; $(id).appendChild(m); });
+  function rgb(c, a) { return 'rgba(' + c.join(',') + ',' + (a === undefined ? 1 : a) + ')'; }
+  function drawQueue(now) {
+    if (!QW) return;
+    var e = Q && Q.t0 ? Math.min(1, (now - Q.t0) * (+$('speed').value || 1) / QSLIDE) : 1;
+    var off = Math.round((1 - (1 - Math.pow(1 - e, 3))) * QROW); // eases to a stop
+    [['A', 'remA', 0], ['D', 'remD', QW + AW]].forEach(function (c) {
+      var x0 = c[2];
+      g.fillStyle = '#101216'; g.fillRect(x0 * K, 0, QW * K, AH * K);
+      if (!Q) return;
+      g.save(); g.beginPath(); g.rect(x0 * K, 0, QW * K, AH * K); g.clip();
+      for (var j = Math.max(0, Q.k - 1); j < Q.ex.length; j++) {
+        var y = 3 + (j - Q.k) * QROW + off;
+        if (y >= AH) break;
+        if (y + QROW <= 0) continue;
+        var x = Q.ex[j], u = x[c[0]], im = SPRITE[spriteFile(u.pic)], side = u.side === 'attacker' ? RED : BLUE;
+        g.globalAlpha = j === Q.k ? 1 : 0.45;
+        // a frame in the side's colour, the picture, the name and the troops
+        g.fillStyle = rgb(side); g.fillRect((x0 + 2) * K, (y - 1) * K, 82 * K, 52 * K);
+        g.fillStyle = '#000'; g.fillRect((x0 + 3) * K, y * K, 80 * K, 50 * K);
+        if (im) g.drawImage(im, (x0 + 3) * K, y * K, 80 * K, 50 * K);
+        put(fitText(nameOf(u), QW - 2, WHITE), x0 + 1, y + 51);
+        put(textPic(Math.round(x[c[1]]).toLocaleString('en-US') + ' troops', DIM), x0 + 1, y + 59);
+      }
+      g.restore(); g.globalAlpha = 1;
+    });
   }
+  function showQueue(ex, k) { Q = ex ? {ex: ex, k: k, t0: k ? performance.now() : 0} : null; }
 
   var stopped = false;
   function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
@@ -926,7 +936,9 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       if (!ex.length) throw new Error('Nobody hits anybody in that battle.');
       var urls = b.resources.map(function (r) { return r.img; });
       ['attacker', 'defender'].forEach(function (s) { b.losses[s].items.forEach(function (it) { urls.push(it.armorImg, it.weaponImg); }); });
-      await Promise.all([fontReady, loadIcons(urls)]);
+      var pics = []; ex.forEach(function (x) { pics.push(x.A.pic, x.D.pic); });
+      await Promise.all([fontReady, loadIcons(urls), loadSprites(pics)]);
+      columns(true);
       if (record) vid = startVideo();
       music.start();
       for (var k = 0; k < ex.length && !stopped; k++) {
@@ -1003,7 +1015,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   // second, one art pixel to 2x2 (whatever the zoom), with no sound ----
   var GIF_FPS = 30, GIF_K = 2;
   function recorder() {
-    var small = document.createElement('canvas'); small.width = AW; small.height = AH;
+    var small = document.createElement('canvas'); small.width = TW; small.height = AH;
     var sg = small.getContext('2d', {willReadFrequently: true}); sg.imageSmoothingEnabled = false;
     var frames = [], on = false, last = 0;
     function same(p, q) { for (var i = 0; i < p.length; i += 4) if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2]) return false; return true; }
@@ -1011,8 +1023,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       if (!on) return;
       if (now - last >= 1000 / GIF_FPS - 2) {
         last = now;
-        sg.drawImage(screen, 0, 0, AW, AH); // K screen pixels to one art pixel: nearest, so nothing blurs
-        var px = sg.getImageData(0, 0, AW, AH).data, f = frames[frames.length - 1];
+        sg.drawImage(screen, 0, 0, TW, AH); // K screen pixels to one art pixel: nearest, so nothing blurs
+        var px = sg.getImageData(0, 0, TW, AH).data, f = frames[frames.length - 1];
         if (f && same(f.px, px)) f.n++; else frames.push({px: px, n: 1}); // a still stretch is one long frame
       }
       requestAnimationFrame(grab);
@@ -1021,10 +1033,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   async function encodeGif(frames) {
     var lib = await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js');
-    var W = AW * GIF_K, H = AH * GIF_K, big = new Uint8ClampedArray(W * H * 4), u32 = new Uint32Array(big.buffer), gif = lib.GIFEncoder();
+    var W = TW * GIF_K, H = AH * GIF_K, big = new Uint8ClampedArray(W * H * 4), u32 = new Uint32Array(big.buffer), gif = lib.GIFEncoder();
     for (var k = 0; k < frames.length; k++) {
       var s32 = new Uint32Array(frames[k].px.buffer);
-      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) u32[y * W + x] = s32[((y / GIF_K) | 0) * AW + ((x / GIF_K) | 0)];
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) u32[y * W + x] = s32[((y / GIF_K) | 0) * TW + ((x / GIF_K) | 0)];
       var pal = lib.quantize(big, 256), idx = lib.applyPalette(big, pal);
       gif.writeFrame(idx, W, H, {palette: pal, delay: Math.round(frames[k].n * 1000 / GIF_FPS)});
       if (k % 10 === 9) { $('note').textContent = 'Making the GIF… ' + Math.round(100 * k / frames.length) + '%'; await new Promise(function (ok) { setTimeout(ok, 0); }); }
@@ -1054,7 +1066,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
 
   // starts at the biggest zoom up to 3x that fits, or the one picked last
   var z0 = +store('clopbattleplayer.zoom'), room = document.documentElement.clientWidth - 34;
-  if (!(z0 >= 1 && z0 <= 4)) { z0 = 3; while (z0 > 1 && AW * z0 > room) z0--; }
+  if (!(z0 >= 1 && z0 <= 4)) { z0 = 3; while (z0 > 1 && (AW + 2 * QCOL) * z0 > room) z0--; }
   setZoom(z0);
   ready.then(function () {
     engine.preloadSounds(engine.TYPES);
