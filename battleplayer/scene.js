@@ -1058,6 +1058,11 @@ window.ClopScene = function (o) {
     if (d.combo) await combo(d.combo);
     L = o.layout();
     var aHp = a.hpf !== undefined ? a.hpf : a.hp, dHp = d.hpf !== undefined ? d.hpf : d.hp;
+    // every sound the two sides may make, loaded before the scene opens: a
+    // sound still loading when it's due is skipped (the drive in, the first
+    // time a unit shows up). At most 2s, so a slow file can't hold it up.
+    var soundsOf = function (u) { var t = (u.type || '').toLowerCase(); return [t].concat(partKeys(t), u.combo ? [u.combo].concat(partKeys(u.combo)) : []); };
+    await Promise.race([preloadSounds(soundsOf(a).concat(soundsOf(d))), new Promise(function (ok) { setTimeout(ok, 2000); })]);
     var held = scene && scene.held, t0 = performance.now(), R = sideOf(d, false, dHp);
     R.t0 = t0;
     if (held) { scene.R = R; scene.held = false; scene.closing = 0; scene.shake = null; }

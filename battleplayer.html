@@ -357,6 +357,18 @@ main{max-width:980px;margin:0 auto}
 .zoom,.picker{display:flex;flex-wrap:wrap;gap:0}
 .zoom .btn{min-width:38px}
 :is(.zoom,.picker) .btn.on{background-image:linear-gradient(to bottom,var(--btn-default-b),var(--btn-default-a));color:var(--strong);box-shadow:inset 0 0 0 1px var(--accent)}
+/* the screen, with what's up next down each side of it */
+.arena{display:flex;justify-content:center;align-items:flex-start;gap:8px;margin:0 0 14px}
+.arena #stage{margin:0;flex:none}
+.queue{flex:0 0 98px;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.25;color:var(--text-dim)}
+.arena.narrow .queue{display:none}
+.queue .q{height:80px;box-sizing:border-box;padding:3px 2px;text-align:center;overflow:hidden;border:1px solid var(--border);opacity:.5}
+.queue .q.atk{border-color:var(--atk,#c62828)}
+.queue .q.def{border-color:var(--def,#2a5bd7)}
+.queue .q.now{opacity:1;border-width:2px;padding:2px 1px}
+.queue .q img{width:80px;height:50px;image-rendering:pixelated;display:block;margin:0 auto}
+.queue .q span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.queue .more{text-align:center}
 #stage{margin:0 auto 14px;max-width:100%;overflow-x:auto;background:#000;border:1px solid var(--border)}
 #screen{display:block;margin:0 auto;image-rendering:pixelated;image-rendering:crisp-edges}
 .sides{display:grid;grid-template-columns:1fr auto 1fr;gap:12px}
@@ -427,7 +439,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   <span class="picker" id="themes" title="the page's colours"></span>
   <span class="zoom" id="zoom" title="each art pixel as 1, 2, 3 or 4 pixels"><button class="btn" data-z="1">1x</button><button class="btn" data-z="2">2x</button><button class="btn" data-z="3">3x</button><button class="btn" data-z="4">4x</button></span>
  </div>
- <div id="stage"><canvas id="screen" width="240" height="172"></canvas></div>
+ <div class="arena"><div class="queue" id="qL" title="who shoots, now and next"></div><div id="stage"><canvas id="screen" width="240" height="172"></canvas></div><div class="queue" id="qR" title="who they shoot at, now and next"></div></div>
  <section class="panel" id="battle"><div class="panel-head"><h2>Battle from CurioCalc</h2></div>
   <textarea id="code" spellcheck="false" placeholder="Paste a battle code (it starts with +) or a preset string, or load a CurioCalc battle file"></textarea>
   <div class="bar battlebar">
@@ -529,7 +541,11 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     $('stage').style.width = (AW * z + 2) + 'px';
     [].forEach.call($('zoom').children, function (b) { b.classList.toggle('on', +b.dataset.z === z); });
     store('clopbattleplayer.zoom', String(z));
+    roomForQueue();
   }
+  // the up-next columns go when there's no room for them beside the screen
+  function roomForQueue() { var a = document.querySelector('.arena'); a.classList.toggle('narrow', a.clientWidth < AW * zoom + 2 + 2 * (98 + 8)); }
+  window.addEventListener('resize', roomForQueue);
   // the theme: always on show; kept in this browser for this page only
   var themes = typeof THEMES === 'object' ? THEMES : {grey: 'Grey'};
   Object.keys(themes).forEach(function (t) {
@@ -875,6 +891,27 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   $('musicoff').onclick = function () { music.set(null); musicDb('readwrite', function (st) { return st.delete('track'); }); };
   $('mvol').addEventListener('input', function () { music.volume(); });
 
+  // ---- up next: warcalc's picture of each stack, the one shooting down the
+  // left and its target down the right, this exchange first ----
+  function queueItem(u, rem, now) {
+    var d = document.createElement('div'), im = new Image(), n = document.createElement('span'), c = document.createElement('span');
+    d.className = 'q ' + (u.side === 'attacker' ? 'atk' : 'def') + (now ? ' now' : '');
+    im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onerror = function () { im.style.visibility = 'hidden'; };
+    if (u.pic) im.src = u.pic;
+    n.textContent = nameOf(u); c.textContent = Math.round(rem).toLocaleString('en-US') + ' troops';
+    d.title = nameOf(u) + ' (' + u.side + ')';
+    d.appendChild(im); d.appendChild(n); d.appendChild(c);
+    return d;
+  }
+  function showQueue(ex, k) {
+    $('qL').innerHTML = $('qR').innerHTML = '';
+    if (!ex) return;
+    var rows = Math.max(1, Math.floor((AH * zoom + 4) / 84)), end = Math.min(ex.length, k + rows);
+    if (ex.length > end) end--; // room for the "+N more" line
+    for (var j = k; j < end; j++) { $('qL').appendChild(queueItem(ex[j].A, ex[j].remA, j === k)); $('qR').appendChild(queueItem(ex[j].D, ex[j].remD, j === k)); }
+    if (ex.length > end) ['qL', 'qR'].forEach(function (id) { var m = document.createElement('div'); m.className = 'more'; m.textContent = '+' + (ex.length - end) + ' more'; $(id).appendChild(m); });
+  }
+
   var stopped = false;
   function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   async function playBattle(record) {
@@ -894,6 +931,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       music.start();
       for (var k = 0; k < ex.length && !stopped; k++) {
         var x = ex[k], A = x.A, D = x.D;
+        showQueue(ex, k);
         var hA = Math.max(1, figs(A, x.remA)), before = Math.max(1, figs(D, x.remD)), after = figs(D, x.remD - x.damage);
         names = [nameOf(A), nameOf(D)];
         $('bnote').textContent = 'Tick ' + x.tick + ', ' + x.i + ' of ' + x.n + ': ' + nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage) + ' (' + (k + 1) + ' of ' + ex.length + ' in all)';
@@ -905,7 +943,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
                           {id: -2, team: D.side === 'attacker' ? 1 : 0, type: lower(D.type), hp: before, x: 0, y: 0, tile: ground(D), combo: comboOf(D), num: x.remD, numAfter: Math.max(0, x.remD - x.damage)},
                           before - after, null, {hold: again && !stopped});
       }
-      names = null;
+      names = null; showQueue(null);
       if (stopped) { music.stop(); $('bnote').textContent = 'Stopped.'; return; }
       lossView = b;
       var la = b.losses.attacker, ld = b.losses.defender;
@@ -920,7 +958,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         }
       } else setTimeout(function () { if (!busy) music.fade(2000); }, 4000);
     } catch (e) {
-      names = null; music.stop();
+      names = null; music.stop(); showQueue(null);
       $('bnote').textContent = stopped ? 'Stopped.' : 'Stopped: ' + e.message;
     } finally {
       if (vid) vid.stop();

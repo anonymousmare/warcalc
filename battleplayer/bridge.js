@@ -30,6 +30,7 @@
     return {side: u.attack_mission ? "attacker" : "defender", fid: u.fid || "", nick: u.nick || "",
       type: u.origType, weapon: u.weapon, armor: u.armor, weaponName: label(u.weapon), armorName: label(u.armor),
       weaponImg: gearImgSrc(u.weapon, true), armorImg: gearImgSrc(u.armor, true),
+      pic: spritePath(u.origType, u.weapon, u.armor),   // warcalc's own picture of the stack
       size: u.size, lost: u.lost || 0, remaining: u.remaining};
   }
   /* what a side lost over the whole battle, deathCosts summed tick by tick */
