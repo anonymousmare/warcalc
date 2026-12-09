@@ -812,7 +812,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   var GHOSTS = {before: 0, after: 0, trades: 0};
   function exchangesOf(b) {
     var first = {}, out = [];
-    GHOSTS = {before: 0, after: 0, trades: 0};
+    GHOSTS = {before: 0, after: 0, trades: 0, returns: 0};
     b.ticks.forEach(function (t) {
       Object.keys(t.units).forEach(function (id) {
         var u = t.units[id], k = u.fid || u.side + id;
@@ -834,7 +834,17 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       };
       while (left.length) {
         var e = left.filter(safe)[0];
-        if (e) { var x = line(e); if (x.remA <= 0) GHOSTS.after++; taken[e.l.did] = (taken[e.l.did] || 0) + e.l.damage; out.push(x); take(e); continue; }
+        if (e) {
+          var x = line(e); if (x.remA <= 0) GHOSTS.after++;
+          taken[e.l.did] = (taken[e.l.did] || 0) + e.l.damage; take(e);
+          // return fire: the target also shoots it this tick, is still standing
+          // after the hit, and doesn't finish it off while it has shots to fire
+          var r = rem(e.l.did) > 0 && left.filter(function (o) {
+            return o.l.aid === e.l.did && o.l.did === e.l.aid && (rem(e.l.aid) - o.l.damage > 0 || !firesLater(e.l.aid, o));
+          })[0];
+          if (r) { x.ret = true; x.back = r.l.damage; x.i2 = r.i + 1; taken[e.l.aid] = (taken[e.l.aid] || 0) + r.l.damage; take(r); GHOSTS.returns++; }
+          out.push(x); continue;
+        }
         // stuck: a pair finishing each other off (best: neither fires at anyone else)
         var pair = null, best = -1;
         left.forEach(function (e1) {
@@ -981,18 +991,18 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         var x = ex[k], A = x.A, D = x.D;
         showQueue(ex, k);
         var hA = Math.max(1, figs(A, x.remA)), before = Math.max(1, figs(D, x.remD)), after = figs(D, x.remD - x.damage);
-        var aAfter = x.trade ? figs(A, x.remA - x.back) : hA;
+        var both = x.back !== undefined, aAfter = both ? figs(A, x.remA - x.back) : hA;
         names = [nameOf(A), nameOf(D)];
         $('bnote').textContent = 'Tick ' + x.tick + ': ' + (x.trade
           ? nameOf(A) + ' and ' + nameOf(D) + ' fire at once, ' + short(x.damage) + ' and ' + short(x.back)
-          : nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage)) + ' (' + (k + 1) + ' of ' + ex.length + ')';
+          : nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage) + (x.ret ? ', which fires back for ' + short(x.back) : '')) + ' (' + (k + 1) + ' of ' + ex.length + ')';
         var ground = function (u) { return u.side === 'attacker' ? $('bgA').value : $('bgD').value; };
         // the HP digits say the real troops; the figures stay on the 10 scale.
         // The same stack shooting again next stays on screen (only the target changes)
         var next = ex[k + 1], again = !!next && next.aKey === x.aKey;
-        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A), num: x.remA, numAfter: x.trade ? Math.max(0, x.remA - x.back) : undefined},
+        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A), num: x.remA, numAfter: both ? Math.max(0, x.remA - x.back) : undefined},
                           {id: -2, team: D.side === 'attacker' ? 1 : 0, type: lower(D.type), hp: before, x: 0, y: 0, tile: ground(D), combo: comboOf(D), num: x.remD, numAfter: Math.max(0, x.remD - x.damage)},
-                          before - after, x.trade ? {damage: hA - aAfter} : null, {hold: again && !stopped, together: !!x.trade});
+                          before - after, both ? {damage: hA - aAfter} : null, {hold: again && !stopped, together: !!x.trade});
       }
       names = null; showQueue(null);
       if (stopped) { music.stop(); $('bnote').textContent = 'Stopped.'; return; }
