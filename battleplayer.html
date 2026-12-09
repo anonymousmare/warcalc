@@ -382,6 +382,12 @@ input[type=number]{width:80px}
 .share{display:flex;justify-content:center;margin-top:18px}
 #gif:disabled{opacity:.5;cursor:default;filter:none}
 @media (max-width:640px){.sides{grid-template-columns:1fr}.vs{justify-self:center}}
+#battle{margin:0 0 14px}
+#code{width:100%;min-height:52px;resize:vertical;font:12px/1.35 var(--mono,monospace);word-break:break-all}
+.battlebar{margin-top:8px;justify-content:flex-start}
+.battlebar select{width:auto}
+#bnote{color:var(--text-dim);font-size:12px;margin-top:8px;min-height:1.4em}
+h3.sub{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);font-weight:500;margin:0 0 8px}
 /* square corners everywhere, whatever a theme says */
 *,*::before,*::after{border-radius:0 !important}
 </style>
@@ -419,7 +425,21 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   <span class="picker" id="themes" title="the page's colours"></span>
   <span class="zoom" id="zoom" title="each art pixel as 1, 2, 3 or 4 pixels"><button class="btn" data-z="1">1x</button><button class="btn" data-z="2">2x</button><button class="btn" data-z="3">3x</button><button class="btn" data-z="4">4x</button></span>
  </div>
- <div id="stage"><canvas id="screen" width="240" height="160"></canvas></div>
+ <div id="stage"><canvas id="screen" width="240" height="172"></canvas></div>
+ <section class="panel" id="battle"><div class="panel-head"><h2>Battle from CurioCalc</h2></div>
+  <textarea id="code" spellcheck="false" placeholder="Paste a battle code (it starts with +) or a preset string, or load a CurioCalc battle file"></textarea>
+  <div class="bar battlebar">
+   <button class="btn" id="loadfile">Load file…</button><input type="file" id="file" accept=".json,.txt,application/json,text/plain" hidden>
+   <label>Attackers on <select id="bgA"></select></label>
+   <label>Defenders on <select id="bgD"></select></label>
+   <label title="how fast the fights play (the video too)">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+   <button class="btn btn-success" id="playb" disabled>Play battle</button>
+   <button class="btn" id="video" disabled title="plays the battle and saves it as a video, with sound">Save video</button>
+   <button class="btn" id="stopb" disabled>Stop</button>
+  </div>
+  <div class="note" id="bnote">Each line of warcalc's exchange log plays as one fight, shooter on the left; the losses come up at the end.</div>
+ </section>
+ <h3 class="sub">Single fight</h3>
  <div class="sides">
   <section class="panel" id="atk"><div class="panel-head"><h2>Attacker</h2></div>
    <label class="field"><span>Unit</span><select data-k="type"></select></label>
@@ -447,6 +467,29 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
  <div id="note"></div>
  <div class="share"><button class="btn" id="gif" title="plays this fight and records it as a GIF (no sound)" disabled>Copy as GIF</button></div>
 </main>
+<script>
+/* the game's sounds, teed off to a stream the video can record: every
+   sound the scene plays is connected to its context's speakers, and this
+   connects it to the tap as well */
+(function () {
+  var A = window.AudioContext || window.webkitAudioContext;
+  if (!A || !window.AudioNode) return;
+  function Tapped(opts) {
+    var c = new A(opts);
+    try { c.__tap = c.createMediaStreamDestination(); } catch (e) {}
+    window.__bpAudio = c;
+    return c;
+  }
+  Tapped.prototype = A.prototype;
+  window.AudioContext = Tapped;
+  var connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dest) {
+    var r = connect.apply(this, arguments);
+    try { if (dest === this.context.destination && this.context.__tap) connect.call(this, this.context.__tap); } catch (e) {}
+    return r;
+  };
+})();
+</script>
 <script src="data.js"></script>
 <script src="scene.js"></script>
 <script>
@@ -465,17 +508,18 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   // the layout as the game has it: the defaults, layout.json, then combos.json
   var L = JSON.parse(JSON.stringify(LAYOUT_DEFAULTS));
   var screen = $('screen'), g = screen.getContext('2d');
+  // the screen: a strip for the names, then the 240x160 fight under it
+  var BAND = 12, AW = 240, AH = 160 + BAND;
 
   // zoom: each art pixel is 1-4 CSS pixels, drawn at whole device pixels
   // (nearest neighbour, nothing in between)
   var DPR = window.devicePixelRatio || 1, zoom, K = 1;
   function setZoom(z) {
     zoom = z; K = Math.max(1, Math.round(z * DPR));
-    screen.width = 240 * K; screen.height = 160 * K;
-    screen.style.width = (240 * z) + 'px'; screen.style.height = (160 * z) + 'px';
-    $('stage').style.width = (240 * z + 2) + 'px';
+    screen.width = AW * K; screen.height = AH * K;
+    screen.style.width = (AW * z) + 'px'; screen.style.height = (AH * z) + 'px';
+    $('stage').style.width = (AW * z + 2) + 'px';
     [].forEach.call($('zoom').children, function (b) { b.classList.toggle('on', +b.dataset.z === z); });
-    if (!fighting) { g.fillStyle = '#000'; g.fillRect(0, 0, screen.width, screen.height); }
     store('clopbattleplayer.zoom', String(z));
   }
   // the theme: always on show; kept in this browser for this page only
@@ -496,11 +540,131 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   var engine = ClopScene({canvas: screen, dim: false,
     layout: function () { return Object.assign({}, L, {oneSprite: '', sameArt: !!L.oneSprite}); },
     scenes: function () { return PLAYER.scenes; }, sceneVariant: function () { return $('variant').checked ? true : null; },
-    fit: function () { return {x: 0, y: 0, k: K}; }, equipIds: function () { return PLAYER.ids; }, soundDirs: function () { return PLAYER.soundDirs; }});
+    speed: function () { return +$('speed').value || 1; },
+    fit: function () { return {x: 0, y: BAND * K, k: K}; }, equipIds: function () { return PLAYER.ids; }, soundDirs: function () { return PLAYER.soundDirs; }});
   var ready = Promise.all([engine.ready,
     fetch('images/scene/layout.json').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { merge(L, j); }).catch(function () {})
       .then(function () { return fetch('images/units/combos.json'); }).then(function (r) { return r && r.ok ? r.json() : {}; })
       .then(function (j) { L.strips = j.strips || {}; Object.keys(j.units || {}).forEach(function (k) { L.units[k] = j.units[k]; }); }).catch(function () {})]);
+
+  // ---- text in m3x6 at its own size: no smoothing, a 1px black outline ----
+  var fontReady = (function () {
+    try { var f = new FontFace('m3x6', 'url(fonts/m3x6.ttf)'); return f.load().then(function (x) { document.fonts.add(x); TEXT = {}; ROWS = null; }).catch(function () {}); }
+    catch (e) { return Promise.resolve(); }
+  })();
+  var TEXT = {}, ROWS = null;
+  // the text's pixels, each fully on or off. Browsers smear m3x6 drawn at its
+  // own 16px, so it's drawn 10 times as big and each 10x10 cell's middle read
+  function inkOf(s) {
+    var S = 10, c = document.createElement('canvas'), x = c.getContext('2d');
+    x.font = '16px m3x6'; var w = Math.ceil(x.measureText(s).width) + 4; c.width = w * S; c.height = 24 * S;
+    x.font = (16 * S) + 'px m3x6'; x.fillStyle = '#fff'; x.fillText(s, 2 * S, 16 * S);
+    var p = x.getImageData(0, 0, w * S, 24 * S).data, on = new Uint8Array(w * 24);
+    for (var y = 0; y < 24; y++) for (var i = 0; i < w; i++) on[y * w + i] = p[((y * S + 5) * w * S + i * S + 5) * 4 + 3] >= 128 ? 1 : 0;
+    return {w: w, on: on};
+  }
+  function textPic(s, rgb) {
+    var key = rgb.join() + '|' + s; if (TEXT[key]) return TEXT[key];
+    if (!ROWS) { // every line takes the same rows, so names sit on one baseline
+      var r = inkOf('ÁHgjyp|'), top = 24, bot = 0;
+      for (var y = 0; y < 24; y++) for (var x0 = 0; x0 < r.w; x0++) if (r.on[y * r.w + x0]) { top = Math.min(top, y); bot = Math.max(bot, y); }
+      ROWS = [top, bot >= top ? bot : 23];
+    }
+    var t = inkOf(s), left = t.w, right = -1;
+    for (var y2 = ROWS[0]; y2 <= ROWS[1]; y2++) for (var x = 0; x < t.w; x++) if (t.on[y2 * t.w + x]) { left = Math.min(left, x); right = Math.max(right, x); }
+    var W = right < left ? 1 : right - left + 3, H = ROWS[1] - ROWS[0] + 3;
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var cx = c.getContext('2d'), img = cx.createImageData(W, H), d = img.data;
+    var ink = function (X, Y) { var yy = Y - 1 + ROWS[0], xx = X - 1 + left; return yy >= ROWS[0] && yy <= ROWS[1] && xx >= 0 && xx < t.w && t.on[yy * t.w + xx]; };
+    for (var Y = 0; Y < H; Y++) for (var X = 0; X < W; X++) {
+      var o = (Y * W + X) * 4;
+      if (ink(X, Y)) { d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; d[o + 3] = 255; }
+      else if (ink(X - 1, Y) || ink(X + 1, Y) || ink(X, Y - 1) || ink(X, Y + 1) || ink(X - 1, Y - 1) || ink(X + 1, Y - 1) || ink(X - 1, Y + 1) || ink(X + 1, Y + 1)) d[o + 3] = 255;
+    }
+    cx.putImageData(img, 0, 0);
+    return (TEXT[key] = c);
+  }
+  // the longest start of s (with "..") that fits in w art pixels
+  function fitText(s, w, rgb) {
+    var p = textPic(s, rgb);
+    if (p.width <= w) return p;
+    for (var n = s.length - 1; n > 0; n--) { p = textPic(s.slice(0, n).trim() + '..', rgb); if (p.width <= w) return p; }
+    return p;
+  }
+  function put(pic, x, y) { if (pic && pic.width) g.drawImage(pic, Math.round(x) * K, Math.round(y) * K, pic.width * K, pic.height * K); }
+  var WHITE = [255, 255, 255], DIM = [154, 161, 171], RED = [241, 122, 119], BLUE = [116, 202, 227];
+
+  // ---- what's drawn over the fight: the names, or the losses at the end ----
+  var names = null, lossView = null;
+  function band(left, right, lrgb, rrgb) {
+    g.fillStyle = '#000'; g.fillRect(0, 0, AW * K, BAND * K);
+    var l = fitText(left, 116, lrgb || WHITE), r = fitText(right, 116, rrgb || WHITE);
+    put(l, 1, Math.floor((BAND - l.height) / 2)); put(r, AW - 1 - r.width, Math.floor((BAND - r.height) / 2));
+  }
+  (function overlay() {
+    g.imageSmoothingEnabled = false;
+    if (lossView) drawLosses(lossView);
+    else if (names) band(names[0], names[1]);
+    // whatever is still see-through (the scene sliding, the gaps between fights) is black
+    g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000'; g.fillRect(0, 0, screen.width, screen.height);
+    g.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(overlay);
+  })();
+
+  // ---- the losses screen: each side's dead stacks, raw resources and bits ----
+  var ICON = {};
+  function iconFile(url) { return url ? decodeURIComponent(String(url).split('/').pop()) : ''; }
+  function loadIcons(urls) {
+    return Promise.all(urls.map(function (u) {
+      var f = iconFile(u); if (!f || ICON[f] !== undefined) return null;
+      ICON[f] = null;
+      return new Promise(function (ok) { var im = new Image(); im.onload = function () { ICON[f] = im; ok(); }; im.onerror = function () { ok(); }; im.src = 'icons/' + encodeURIComponent(f); });
+    }));
+  }
+  function icon(url) { return ICON[iconFile(url)] || null; }
+  function short(n) {
+    n = Math.round(n || 0); var a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+    if (a >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+    if (a >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+    return String(n);
+  }
+  function drawLosses(b) {
+    g.fillStyle = '#101216'; g.fillRect(0, 0, AW * K, AH * K);
+    band('Attackers lost ' + b.losses.attacker.troops.toLocaleString('en-US'), 'Defenders lost ' + b.losses.defender.troops.toLocaleString('en-US'), RED, BLUE);
+    g.fillStyle = '#2a2e35'; g.fillRect(119 * K, BAND * K, 2 * K, (AH - BAND) * K);
+    [['attacker', 0], ['defender', 121]].forEach(function (s) {
+      var d = b.losses[s[0]], x0 = s[1] + 3, y = BAND + 3, bottom = AH - 2;
+      if (!d.troops) { put(textPic('Nothing lost.', DIM), x0, y); return; }
+      // the resources, icon then amount, as many to a line as fit
+      var res = b.resources.filter(function (r) { return d.rawRes[r.key] > 0; }), lines = [[]], lx = 0;
+      res.forEach(function (r) {
+        var im = icon(r.img), t = textPic(short(d.rawRes[r.key]), WHITE), w = (im ? im.width + 1 : 0) + t.width;
+        if (lx && lx + w > 114) { lines.push([]); lx = 0; }
+        lines[lines.length - 1].push({im: im, t: t, x: lx}); lx += w + 4;
+      });
+      var resRows = res.length ? lines.length : 0, unitRoom = Math.max(1, Math.floor((bottom - y - resRows * 17 - 14) / 17));
+      var items = d.items, shown = items.length > unitRoom ? items.slice(0, unitRoom - 1) : items;
+      shown.forEach(function (it) {
+        var ar = icon(it.armorImg), wp = icon(it.weaponImg), x = x0;
+        if (ar) { put(ar, x, y + 16 - ar.height); x += ar.width + 1; }
+        if (wp) { put(wp, x, y + 16 - wp.height); x += wp.width + 2; }
+        if (!ar && !wp) { var nm = fitText(it.armorName + ' ' + it.weaponName, 70, DIM); put(nm, x, y + 2); x += nm.width + 2; }
+        put(textPic('-' + it.n.toLocaleString('en-US'), WHITE), x, y + 2);
+        y += 17;
+      });
+      if (shown.length < items.length) { put(textPic('+' + (items.length - shown.length) + ' more', DIM), x0, y + 2); y += 17; }
+      if (res.length) lines.forEach(function (line, j) {
+        var ry = y + j * 17;
+        line.forEach(function (c) {
+          if (c.im) put(c.im, x0 + c.x, ry + 16 - c.im.height);
+          put(c.t, x0 + c.x + (c.im ? c.im.width + 1 : 0), ry + 2);
+        });
+      });
+      y += resRows * 17;
+      put(textPic('Bits ' + short(d.bits), WHITE), x0, Math.min(y + 1, bottom - 11));
+    });
+  }
 
   function fill(sel, values, labels) {
     sel.innerHTML = '';
@@ -515,17 +679,20 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     fill(ar, [''].concat(e.armors), ['(plain sprite)'].concat(e.armors)); fill(wp, e.weapons);
     if (e.armors.length) ar.value = e.armors[0];
   }
+  var groundLabels = GROUNDS.map(function (x) { return GROUND_NAMES[x] || x; });
   ['atk', 'def'].forEach(function (side) {
     fill(part(side, 'type'), engine.TYPES, engine.TYPES.map(cap));
-    fill(part(side, 'ground'), GROUNDS, GROUNDS.map(function (g) { return GROUND_NAMES[g] || g; }));
+    fill(part(side, 'ground'), GROUNDS, groundLabels);
     part(side, 'type').value = 'tanks'; equip(side);
     part(side, 'ground').value = 'plains';
     part(side, 'type').addEventListener('change', function () { equip(side); });
   });
+  fill($('bgA'), GROUNDS, groundLabels); fill($('bgD'), GROUNDS, groundLabels);
+  $('bgA').value = $('bgD').value = 'plains';
 
-  // the last fight's settings, in this browser
+  // the last settings, in this browser
   var KEY = 'clopbattleplayer';
-  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant')); }
+  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code')); }
   function idOf(el) { return el.id || (el.closest('.panel').id + '.' + el.dataset.k); }
   function save() { var v = {}; fields().forEach(function (el) { v[idOf(el)] = el.type === 'checkbox' ? el.checked : el.value; }); store(KEY, JSON.stringify(v)); }
   (function restore() {
@@ -538,32 +705,190 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     });
   })();
   fields().forEach(function (el) { el.addEventListener('change', save); });
+  $('code').addEventListener('input', save);
 
+  // ---- one fight from the panels below ----
+  var busy = false;
+  function setBusy(b, battle) {
+    busy = b;
+    ['fight', 'gif', 'playb', 'video'].forEach(function (id) { $(id).disabled = b; });
+    $('stopb').disabled = !(b && battle);
+  }
   function unit(side, id, team) {
     var t = part(side, 'type').value, a = part(side, 'armor').value, w = part(side, 'weapon').value;
     return {id: id, team: team, type: t, hp: Math.max(1, Math.min(10, +part(side, 'hp').value || 10)), x: 0, y: 0,
       tile: part(side, 'ground').value, combo: a && w && PLAYER.equip[t] ? t + '/' + a + '/' + w : ''};
   }
-  var fighting = false;
+  function panelName(side) {
+    var a = part(side, 'armor').value, w = part(side, 'weapon').value;
+    return a && w && PLAYER.equip[part(side, 'type').value] ? a + ' ' + w : cap(part(side, 'type').value);
+  }
   async function fight(rec) {
-    if (fighting) return false;
-    fighting = true; $('fight').disabled = $('gif').disabled = true; $('note').textContent = '';
+    if (busy) return false;
+    setBusy(true); $('note').textContent = ''; lossView = null;
     try {
       var a = unit('atk', -1, 1), d = unit('def', -2, 0);
       var dmg = Math.max(0, +$('dmg').value || 0), ctr = Math.max(0, +$('ctr').value || 0);
+      await fontReady;
+      names = [panelName('atk'), panelName('def')];
       if (rec) rec.start();
       await engine.play(a, d, dmg, ctr && dmg < d.hp ? {damage: ctr} : null);
       return true;
     } catch (e) { $('note').textContent = 'That fight stopped: ' + e.message; return false; }
-    finally { if (rec) rec.stop(); fighting = false; $('fight').disabled = $('gif').disabled = false; }
+    finally { if (rec) rec.stop(); names = null; setBusy(false); }
   }
   $('fight').onclick = function () { fight(); };
+
+  // ---- a whole battle from a CurioCalc code ----
+  // warcalc.html runs in a sealed frame (no storage, no reach into this
+  // page) with bridge.js added, and fights the battle with its own code
+  var bridge = null;
+  function warcalc() {
+    if (bridge) return bridge;
+    bridge = Promise.all([
+      fetch('../warcalc.html').then(function (r) { if (!r.ok) throw new Error('warcalc.html is not next to this page'); return r.text(); }),
+      fetch('bridge.js').then(function (r) { if (!r.ok) throw new Error('bridge.js is missing'); return r.text(); })
+    ]).then(function (got) {
+      return new Promise(function (ok, no) {
+        var f = document.createElement('iframe'), calls = {}, n = 0;
+        f.sandbox = 'allow-scripts'; f.hidden = true; f.title = 'warcalc, for the battle maths';
+        var late = setTimeout(function () { no(new Error("warcalc didn't start")); }, 30000);
+        window.addEventListener('message', function (e) {
+          if (e.source !== f.contentWindow) return;
+          var m = e.data || {};
+          if (m.bp === 'ready') {
+            clearTimeout(late);
+            ok({run: function (text) { return new Promise(function (res, rej) { var id = ++n; calls[id] = [res, rej]; f.contentWindow.postMessage({bp: 'run', id: id, text: text}, '*'); }); }});
+          } else if (m.bp === 'result' && calls[m.id]) {
+            var c = calls[m.id]; delete calls[m.id];
+            if (m.ok) c[0](m.battle); else c[1](new Error(m.error));
+          }
+        });
+        var page = got[0], at = page.lastIndexOf('</body>');
+        if (at < 0) at = page.length;
+        f.srcdoc = page.slice(0, at) + '<script>' + got[1].replace(/<\/script/gi, '<\\/script') + '</' + 'script>' + page.slice(at);
+        document.body.appendChild(f);
+      });
+    });
+    bridge.catch(function () { bridge = null; });
+    return bridge;
+  }
+  function lower(t) { return String(t || '').toLowerCase(); }
+  function comboOf(u) {
+    var t = lower(u.type), e = PLAYER.equip[t];
+    return e && e.armors.indexOf(u.armorName) >= 0 && e.weapons.indexOf(u.weaponName) >= 0 ? t + '/' + u.armorName + '/' + u.weaponName : '';
+  }
+  function nameOf(u) { return u.nick || u.armorName + ' ' + u.weaponName; }
+  // every line of every tick's exchange log, with how many troops each
+  // stack had left at that moment of the tick
+  function exchangesOf(b) {
+    var first = {}, out = [];
+    b.ticks.forEach(function (t) {
+      var taken = {};
+      Object.keys(t.units).forEach(function (id) {
+        var u = t.units[id], k = u.fid || u.side + id;
+        if (!(k in first)) first[k] = u.size;
+        u.base = first[k] || u.size || 1;
+      });
+      t.log.forEach(function (l, i) {
+        var A = t.units[l.aid], D = t.units[l.did];
+        if (!A || !D) return;
+        var remA = A.size - (taken[l.aid] || 0), remD = D.size - (taken[l.did] || 0);
+        taken[l.did] = (taken[l.did] || 0) + l.damage;
+        out.push({tick: t.tick, i: i + 1, n: t.log.length, A: A, D: D, remA: remA, remD: remD, damage: l.damage});
+      });
+    });
+    return out;
+  }
+  // troops to the cut-in's 10 figures, against the stack as it started the battle
+  function figs(u, rem) { return Math.max(0, Math.min(10, Math.ceil(10 * rem / u.base - 1e-9))); }
+  var stopped = false;
+  function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  async function playBattle(record) {
+    if (busy) return;
+    var text = $('code').value.trim(), vid = null, b = null;
+    if (!text) { $('bnote').textContent = 'Paste a battle code first.'; return; }
+    setBusy(true, true); stopped = false; lossView = null; names = null;
+    try {
+      $('bnote').textContent = 'Working the battle out with warcalc…';
+      b = await (await warcalc()).run(text);
+      var ex = exchangesOf(b);
+      if (!ex.length) throw new Error('Nobody hits anybody in that battle.');
+      var urls = b.resources.map(function (r) { return r.img; });
+      ['attacker', 'defender'].forEach(function (s) { b.losses[s].items.forEach(function (it) { urls.push(it.armorImg, it.weaponImg); }); });
+      await Promise.all([fontReady, loadIcons(urls)]);
+      if (record) vid = startVideo();
+      for (var k = 0; k < ex.length && !stopped; k++) {
+        var x = ex[k], A = x.A, D = x.D;
+        var hA = Math.max(1, figs(A, x.remA)), before = Math.max(1, figs(D, x.remD)), after = figs(D, x.remD - x.damage);
+        names = [nameOf(A), nameOf(D)];
+        $('bnote').textContent = 'Tick ' + x.tick + ', ' + x.i + ' of ' + x.n + ': ' + nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage) + ' (' + (k + 1) + ' of ' + ex.length + ' in all)';
+        var ground = function (u) { return u.side === 'attacker' ? $('bgA').value : $('bgD').value; };
+        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A)},
+                          {id: -2, team: D.side === 'attacker' ? 1 : 0, type: lower(D.type), hp: before, x: 0, y: 0, tile: ground(D), combo: comboOf(D)},
+                          before - after, null);
+      }
+      names = null;
+      if (stopped) { $('bnote').textContent = 'Stopped.'; return; }
+      lossView = b;
+      var la = b.losses.attacker, ld = b.losses.defender;
+      $('bnote').textContent = 'Done: attackers lost ' + la.troops.toLocaleString('en-US') + ' troops (' + short(la.bits) + ' bits), defenders ' + ld.troops.toLocaleString('en-US') + ' (' + short(ld.bits) + ' bits).' + (b.stop === 'cap' ? ' warcalc stops a battle at its tick limit.' : '');
+      if (vid) {
+        await sleep(6000); // the losses, held on screen
+        var file = await vid.stop(); vid = null;
+        if (file && file.blob.size) {
+          var name = 'battle-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + file.ext;
+          download(file.blob, name);
+          $('bnote').textContent += ' Saved ' + name + ' (' + (file.blob.size / 1e6).toFixed(1) + ' MB).';
+        }
+      }
+    } catch (e) {
+      names = null;
+      $('bnote').textContent = stopped ? 'Stopped.' : 'Stopped: ' + e.message;
+    } finally {
+      if (vid) vid.stop();
+      setBusy(false);
+    }
+  }
+  $('playb').onclick = function () { playBattle(false); };
+  $('video').onclick = function () { playBattle(true); };
+  $('stopb').onclick = function () { stopped = true; engine.stop(); engine.stopSounds(); };
+  $('loadfile').onclick = function () { $('file').click(); };
+  $('file').onchange = function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    f.text().then(function (t) { $('code').value = t.trim(); save(); $('bnote').textContent = 'Loaded ' + f.name + '.'; });
+    this.value = '';
+  };
+
+  // ---- the video: the screen at 30 frames a second, with the game's sounds ----
+  function startVideo() {
+    if (!window.MediaRecorder || !screen.captureStream) throw new Error("this browser can't record video");
+    var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    var type = types.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+    if (!type) throw new Error("this browser can't record video");
+    var stream = screen.captureStream(30), ac = window.__bpAudio;
+    if (ac && ac.__tap) ac.__tap.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+    var chunks = [], rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 8e6});
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.start(1000);
+    var done = null;
+    return {stop: function () {
+      return done || (done = new Promise(function (ok) {
+        rec.onstop = function () { stream.getVideoTracks().forEach(function (t) { t.stop(); }); ok({blob: new Blob(chunks, {type: type.split(';')[0]}), ext: type.indexOf('video/mp4') === 0 ? 'mp4' : 'webm'}); };
+        if (rec.state === 'inactive') rec.onstop(); else rec.stop();
+      }));
+    }};
+  }
+  function download(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+  }
 
   // ---- Copy as GIF: plays the fight, recording the screen at 30 frames a
   // second, one art pixel to 2x2 (whatever the zoom), with no sound ----
   var GIF_FPS = 30, GIF_K = 2;
   function recorder() {
-    var small = document.createElement('canvas'); small.width = 240; small.height = 160;
+    var small = document.createElement('canvas'); small.width = AW; small.height = AH;
     var sg = small.getContext('2d', {willReadFrequently: true}); sg.imageSmoothingEnabled = false;
     var frames = [], on = false, last = 0;
     function same(p, q) { for (var i = 0; i < p.length; i += 4) if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2]) return false; return true; }
@@ -571,8 +896,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       if (!on) return;
       if (now - last >= 1000 / GIF_FPS - 2) {
         last = now;
-        sg.drawImage(screen, 0, 0, 240, 160); // K screen pixels to one art pixel: nearest, so nothing blurs
-        var px = sg.getImageData(0, 0, 240, 160).data, f = frames[frames.length - 1];
+        sg.drawImage(screen, 0, 0, AW, AH); // K screen pixels to one art pixel: nearest, so nothing blurs
+        var px = sg.getImageData(0, 0, AW, AH).data, f = frames[frames.length - 1];
         if (f && same(f.px, px)) f.n++; else frames.push({px: px, n: 1}); // a still stretch is one long frame
       }
       requestAnimationFrame(grab);
@@ -581,10 +906,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   async function encodeGif(frames) {
     var lib = await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js');
-    var W = 240 * GIF_K, H = 160 * GIF_K, big = new Uint8ClampedArray(W * H * 4), u32 = new Uint32Array(big.buffer), gif = lib.GIFEncoder();
+    var W = AW * GIF_K, H = AH * GIF_K, big = new Uint8ClampedArray(W * H * 4), u32 = new Uint32Array(big.buffer), gif = lib.GIFEncoder();
     for (var k = 0; k < frames.length; k++) {
       var s32 = new Uint32Array(frames[k].px.buffer);
-      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) u32[y * W + x] = s32[((y / GIF_K) | 0) * 240 + ((x / GIF_K) | 0)];
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) u32[y * W + x] = s32[((y / GIF_K) | 0) * AW + ((x / GIF_K) | 0)];
       var pal = lib.quantize(big, 256), idx = lib.applyPalette(big, pal);
       gif.writeFrame(idx, W, H, {palette: pal, delay: Math.round(frames[k].n * 1000 / GIF_FPS)});
       if (k % 10 === 9) { $('note').textContent = 'Making the GIF… ' + Math.round(100 * k / frames.length) + '%'; await new Promise(function (ok) { setTimeout(ok, 0); }); }
@@ -595,7 +920,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   $('gif').onclick = async function () {
     var rec = recorder();
     if (!await fight(rec) || !rec.frames.length) return;
-    $('fight').disabled = $('gif').disabled = true;
+    setBusy(true);
     try {
       var blob = await encodeGif(rec.frames), mb = (blob.size / 1e6).toFixed(1) + ' MB';
       var name = 'battle-' + part('atk', 'type').value + '-vs-' + part('def', 'type').value + '.gif';
@@ -603,23 +928,22 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         await navigator.clipboard.write([new ClipboardItem({'image/gif': blob})]);
         $('note').textContent = 'Copied the GIF (' + mb + '). Paste it anywhere.';
       } catch (e) { // most browsers only copy still pictures: save it instead
-        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+        download(blob, name);
         $('note').textContent = 'Saved ' + name + ' (' + mb + "). This browser can't copy an animated GIF, so drag the file into your chat.";
       }
     } catch (e) { $('note').textContent = "Couldn't make the GIF: " + e.message; }
-    finally { $('fight').disabled = $('gif').disabled = false; }
+    finally { setBusy(false); }
   };
   $('hush').onclick = function () { engine.stopSounds(); };
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape') engine.stopSounds(); });
 
   // starts at the biggest zoom up to 3x that fits, or the one picked last
   var z0 = +store('clopbattleplayer.zoom'), room = document.documentElement.clientWidth - 34;
-  if (!(z0 >= 1 && z0 <= 4)) { z0 = 3; while (z0 > 1 && 240 * z0 > room) z0--; }
+  if (!(z0 >= 1 && z0 <= 4)) { z0 = 3; while (z0 > 1 && AW * z0 > room) z0--; }
   setZoom(z0);
   ready.then(function () {
     engine.preloadSounds(engine.TYPES);
-    $('fight').textContent = 'Fight'; $('fight').disabled = $('gif').disabled = false;
+    $('fight').textContent = 'Fight'; setBusy(false);
     $('note').textContent = 'Pick two units and press Fight.';
   });
 })();
