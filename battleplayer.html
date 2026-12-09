@@ -616,12 +616,13 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   (function overlay(now) {
     g.imageSmoothingEnabled = false;
-    g.save(); g.translate(QW * K, 0); // the fight's own 240 pixels
-    if (forceView) drawLosses(forceView, true);
-    else if (lossView) drawLosses(lossView);
-    else if (names) band(names[0], names[1]);
-    g.restore();
-    drawQueue(now || performance.now());
+    if (forceView || lossView) drawLosses(forceView || lossView, !!forceView); // the whole width
+    else {
+      g.save(); g.translate(QW * K, 0); // the fight's own 240 pixels
+      if (names) band(names[0], names[1]);
+      g.restore();
+      drawQueue(now || performance.now());
+    }
     // whatever is still see-through (the scene sliding, the gaps between fights) is black
     g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000'; g.fillRect(0, 0, screen.width, screen.height);
     g.globalCompositeOperation = 'source-over';
@@ -646,53 +647,83 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     if (a >= 1e4) return (n / 1e3).toFixed(1) + 'k';
     return String(n);
   }
-  // force: the opening overview (each side's whole force and what it cost)
-  // instead of the losses (what each side lost)
+  // The overview (force: each side's whole force and its cost) or the end
+  // screen (who's left standing, then each piece of equipment lost, the raw
+  // resources and the bits), across the whole screen, the columns included
   function drawLosses(b, force) {
-    var D = force ? b.forces : b.losses, num = function (n) { return n.toLocaleString('en-US'); };
-    g.fillStyle = '#101216'; g.fillRect(0, 0, AW * K, AH * K);
-    if (force) band('Attackers: ' + num(D.attacker.troops) + ' troops', 'Defenders: ' + num(D.defender.troops) + ' troops', RED, BLUE);
-    else band('Attackers lost ' + num(D.attacker.troops), 'Defenders lost ' + num(D.defender.troops), RED, BLUE);
-    g.fillStyle = '#2a2e35'; g.fillRect(119 * K, BAND * K, 2 * K, (AH - BAND) * K);
+    var D = force ? b.forces : b.losses, num = function (n) { return Math.round(n).toLocaleString('en-US'); }, half = Math.floor(TW / 2);
+    g.fillStyle = '#101216'; g.fillRect(0, 0, TW * K, AH * K);
+    g.fillStyle = '#000'; g.fillRect(0, 0, TW * K, BAND * K);
+    var lt = (force ? 'Attackers: ' : 'Attackers lost ') + num(D.attacker.troops) + ' troops', rt = (force ? 'Defenders: ' : 'Defenders lost ') + num(D.defender.troops) + ' troops';
+    var lp = fitText(lt, half - 6, RED), rp = fitText(rt, half - 6, BLUE);
+    put(lp, 2, Math.floor((BAND - lp.height) / 2)); put(rp, TW - 2 - rp.width, Math.floor((BAND - rp.height) / 2));
+    g.fillStyle = '#2a2e35'; g.fillRect((half - 1) * K, BAND * K, 2 * K, (AH - BAND) * K);
     // the icons at their own size, as warcalc shows them (one icon pixel to
     // one CSS pixel, whatever the zoom); everything else on the art grid
     var IK = Math.max(1, Math.round(DPR)), th = textPic('0', WHITE).height;
-    function iw(im) { return im ? im.width * IK / K : 0; }
+    function iw(im) { return im ? Math.ceil(im.width * IK / K) : 0; }
     function ih(im) { return im ? im.height * IK / K : 0; }
     function putIcon(im, x, y) { g.drawImage(im, Math.round(x * K), Math.round(y * K), im.width * IK, im.height * IK); }
     // rows as tall as the icons or the letters (descenders may hang into the gap below)
     var rowH = Math.max(th - 2, Math.ceil(16 * IK / K)) + 1, ty = Math.floor((rowH - 9) / 2);
-    [['attacker', 0], ['defender', 121]].forEach(function (s) {
-      var d = D[s[0]], x0 = s[1] + 3, y = BAND + 2, right = s[1] + 117, bottom = AH - 1;
-      if (!d.troops) { put(textPic('Nothing lost.', DIM), x0, y); return; }
-      // the resources, icon then amount, as many to a line as fit
-      var res = force ? [] : b.resources.filter(function (r) { return d.rawRes[r.key] > 0; }), lines = [[]], lx = 0;
-      res.forEach(function (r) {
-        var im = icon(r.img), t = textPic(short(d.rawRes[r.key]), WHITE), w = Math.ceil(iw(im)) + (im ? 1 : 0) + t.width;
-        if (lx && lx + w > right - x0) { lines.push([]); lx = 0; }
-        lines[lines.length - 1].push({im: im, t: t, x: lx}); lx += w + 4;
+    // one entry: its icons, then its number (and a stack's name, dimmer)
+    function chip(ims, text, sub) {
+      ims = ims.filter(Boolean);
+      return {ims: ims, t: textPic(text, WHITE), s: sub ? fitText(sub, 60, DIM) : null};
+    }
+    function stackChips(items) {
+      return items.map(function (it) {
+        var ims = [icon(it.armorImg), icon(it.weaponImg)].filter(Boolean);
+        return chip(ims, num(it.n), it.nick || (ims.length ? '' : it.armorName + ' ' + it.weaponName));
       });
-      var resRows = res.length ? lines.length : 0, unitRoom = Math.max(1, Math.floor((bottom - y - th - 2 - resRows * rowH - 3) / rowH));
-      var items = d.items, shown = items.length > unitRoom ? items.slice(0, unitRoom - 1) : items;
-      shown.forEach(function (it) {
-        var ar = icon(it.armorImg), wp = icon(it.weaponImg), x = x0;
-        [ar, wp].forEach(function (im) { if (im) { putIcon(im, x, y + (rowH - 1 - ih(im)) / 2); x += iw(im) + 1; } });
-        x = Math.ceil(x) + 1;
-        if (!ar && !wp) { var nm = fitText(it.armorName + ' ' + it.weaponName, 70, DIM); put(nm, x, y + ty); x += nm.width + 1; }
-        var n = textPic((force ? '' : '-') + it.n.toLocaleString('en-US'), WHITE); put(n, x, y + ty); x += n.width + 2;
-        if (it.nick && right - x > 12) put(fitText(it.nick, right - x, DIM), x, y + ty); // a named stack's name
-        y += rowH;
-      });
-      if (shown.length < items.length) { put(textPic('+' + (items.length - shown.length) + ' more', DIM), x0, y + ty); y += rowH; }
-      y += 2;
-      if (res.length) lines.forEach(function (line) {
-        line.forEach(function (c) {
-          if (c.im) putIcon(c.im, x0 + c.x, y + (rowH - 1 - ih(c.im)) / 2);
-          put(c.t, x0 + c.x + (c.im ? Math.ceil(iw(c.im)) + 1 : 0), y + ty);
+    }
+    // each piece of equipment on its own: armours, then weapons
+    function gearChips(items) {
+      var out = [];
+      ['armor', 'weapon'].forEach(function (k) {
+        var by = {}, order = [];
+        items.forEach(function (it) {
+          var key = it[k + 'Name'];
+          if (!by[key]) { by[key] = {img: it[k + 'Img'], name: key, n: 0}; order.push(key); }
+          by[key].n += it.n;
         });
-        y += rowH;
+        order.sort(function (a, c) { return by[c].n - by[a].n; }).forEach(function (key) {
+          var e = by[key], im = icon(e.img);
+          out.push(chip([im], '-' + num(e.n), im ? '' : e.name));
+        });
       });
-      put(textPic((force ? 'Cost ' : 'Bits ') + short(d.bits) + (force ? ' bits' : ''), WHITE), x0, Math.min(y + 1, bottom - th));
+      return out;
+    }
+    [['attacker', 0], ['defender', half + 1]].forEach(function (s) {
+      var d = D[s[0]], x0 = s[1] + 3, right = s[1] + half - 4, y = BAND + 2, bottom = AH - 1;
+      function label(t, rgb) { if (y + th - 2 > bottom) return; put(textPic(t, rgb || DIM), x0, y); y += th - 1; }
+      function flow(list) { // left to right, onto the next line when full
+        var x = x0;
+        list.forEach(function (c) {
+          var w = c.ims.reduce(function (a, im) { return a + iw(im) + 1; }, 0) + c.t.width + (c.s ? c.s.width + 2 : 0);
+          if (x > x0 && x + w > right) { x = x0; y += rowH; }
+          if (y + rowH > bottom + 2) return;
+          var cx = x;
+          c.ims.forEach(function (im) { putIcon(im, cx, y + (rowH - 1 - ih(im)) / 2); cx += iw(im) + 1; });
+          put(c.t, cx, y + ty); cx += c.t.width + 2;
+          if (c.s) put(c.s, cx, y + ty);
+          x += w + 6;
+        });
+        if (list.length) y += rowH;
+        y += 1;
+      }
+      if (force) {
+        label('Stacks'); flow(stackChips(d.items));
+        label('Cost ' + short(d.bits) + ' bits', WHITE);
+        return;
+      }
+      var left = (b.survivors || {})[s[0]] || [];
+      label('Left standing'); if (left.length) flow(stackChips(left)); else { label('Nobody', WHITE); y += 1; }
+      if (!d.troops) { label('Lost nothing', WHITE); return; }
+      label('Equipment lost'); flow(gearChips(d.items));
+      var res = b.resources.filter(function (r) { return d.rawRes[r.key] > 0; });
+      if (res.length) { label('Raw resources lost'); flow(res.map(function (r) { var im = icon(r.img); return chip([im], short(d.rawRes[r.key]), im ? '' : r.name); })); }
+      label('Bits lost ' + short(d.bits), WHITE);
     });
   }
 
@@ -876,6 +907,17 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     window.__bpGhosts = GHOSTS; // (to check how many shots came from stacks already gone)
     return out;
   }
+  // each side's stacks still standing at the end, biggest first
+  function survivorsOf(b) {
+    var last = {}, out = {attacker: [], defender: []};
+    b.ticks.forEach(function (t) { Object.keys(t.units).forEach(function (id) { var u = t.units[id]; last[u.fid || u.side + id] = u; }); });
+    Object.keys(last).forEach(function (k) {
+      var u = last[k];
+      if (u.remaining > 0) out[u.side].push({armorImg: u.armorImg, weaponImg: u.weaponImg, armorName: u.armorName, weaponName: u.weaponName, nick: u.nick, n: u.remaining});
+    });
+    ['attacker', 'defender'].forEach(function (s) { out[s].sort(function (a, c) { return c.n - a.n; }); });
+    return out;
+  }
   // troops to the cut-in's 10 figures, against the stack as it started the battle
   function figs(u, rem) { return Math.max(0, Math.min(10, Math.ceil(10 * rem / u.base - 1e-9))); }
   // ---- music: a song of your own under the battle (and in the video). It
@@ -1019,7 +1061,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       }
       names = null; showQueue(null);
       if (stopped) { music.stop(); $('bnote').textContent = 'Stopped.'; return; }
-      lossView = b;
+      b.survivors = survivorsOf(b); lossView = b;
       var la = b.losses.attacker, ld = b.losses.defender;
       $('bnote').textContent = 'Done: attackers lost ' + la.troops.toLocaleString('en-US') + ' troops (' + short(la.bits) + ' bits), defenders ' + ld.troops.toLocaleString('en-US') + ' (' + short(ld.bits) + ' bits).' + (b.stop === 'cap' ? ' warcalc stops a battle at its tick limit.' : '');
       if (vid) {
