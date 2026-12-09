@@ -669,6 +669,26 @@ window.ClopScene = function (o) {
     cx.drawImage(stage, 0, 0, 240, 160, fit.x, fit.y, 240 * fit.k, 160 * fit.k);
   }
   (function loop(now) { draw(now); requestAnimationFrame(loop); })(performance.now());
+  // One figure of u (as play() takes it) on g, outside any fight: on its
+  // feet at x (in art pixels; the ground line is its layout's), moving,
+  // facing right, with its shadow. For a victory parade and the like.
+  function paradeFigure(g, u, x, now, t0) {
+    L = o.layout();
+    var side = sideOf(u, true, 10), lay = side.lay, slot = lay.slots[0] || [0, 120], y = slot[1], bob = u.bob || 0;
+    if (lay.hover) y += Math.round(Math.sin(now / 260 + bob) * 2);
+    else if (KIND[side.type] === 'ships') y += Math.round(Math.sin(now / 300 + bob));
+    if (KIND[side.type] !== 'ships' && ART.shadow) g.drawImage(ART.shadow, Math.round(x - ART.shadow.width / 2), Math.round((lay.hover ? L.shadowY : slot[1]) - ART.shadow.height / 2));
+    var meta = UNITS[side.key + '_move'] || UNITS[side.key + '_idle'];
+    g.save(); g.translate(Math.round(x), y); if (mirrored(side)) g.scale(-1, 1);
+    if (meta) {
+      var fr = stripFrame(meta, now - t0, true), ft = footOf(side), org = unitOrg(meta), pd = partDraws(side.type, 'move', fr.i, function () { return -1; });
+      g.translate(-ft[0], -ft[1]);
+      drawParts(g, pd, true);
+      g.drawImage(meta.img, fr.i * meta.w, 0, meta.w, meta.h, org[0], org[1], meta.w, meta.h);
+      drawParts(g, pd, false);
+    } else { g.fillStyle = u.team === 1 ? '#c62828' : '#2a5bd7'; g.fillRect(-6, -14, 12, 14); }
+    g.restore();
+  }
 
   // ---- sounds: clop/images/sounds/<file>, played when a layer with "sound" starts.
   // Browsers only let a page make sound after it's been clicked or typed in.
@@ -1150,6 +1170,6 @@ window.ClopScene = function (o) {
     deathStyle: function (type) { L = o.layout(); return deathStyle(type); },
     moveLayers: function (type) { L = o.layout(); return moveLayers(type); },
     enterOf: function (type) { L = o.layout(); return enterOf(type); },
-    SCENE: SCENE, ART: ART, sceneArt: sceneArt, drawBg: drawBg
+    SCENE: SCENE, ART: ART, sceneArt: sceneArt, drawBg: drawBg, paradeFigure: paradeFigure
   };
 };

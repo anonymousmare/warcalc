@@ -436,6 +436,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
    <label>Defenders on <select id="bgD"></select></label>
    <label title="how fast the fights play (the video too)">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
    <label title="before the fighting: each side's whole force, its troops and what it cost"><input type="checkbox" id="overview"> Opening overview</label>
+   <label title="at the end, instead of the losses: one of each stack left standing drives across the plains, under who won"><input type="checkbox" id="parade"> Victory parade</label>
    <button class="btn btn-success" id="playb" disabled>Play battle</button>
    <button class="btn" id="video" disabled title="plays the battle and saves it as a video, with sound">Save video</button>
    <button class="btn" id="stopb" disabled>Stop</button>
@@ -608,7 +609,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   var WHITE = [255, 255, 255], DIM = [154, 161, 171], RED = [241, 122, 119], BLUE = [116, 202, 227];
 
   // ---- what's drawn over the fight: the names, or the losses at the end ----
-  var names = null, lossView = null, forceView = null, forceFade = null; // forceFade: [start, ms] while the overview fades out
+  var names = null, lossView = null, forceView = null, forceFade = null, paradeView = null; // forceFade: [start, ms] while the overview fades out
   function band(left, right, lrgb, rrgb) {
     g.fillStyle = '#000'; g.fillRect(0, 0, AW * K, BAND * K);
     var l = fitText(left, 116, lrgb || WHITE), r = fitText(right, 116, rrgb || WHITE);
@@ -616,7 +617,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   (function overlay(now) {
     g.imageSmoothingEnabled = false;
-    if (forceView || lossView) { // the whole width
+    if (paradeView) drawParade(paradeView, now || performance.now());
+    else if (forceView || lossView) { // the whole width
       if (forceView && forceFade) { g.fillStyle = '#000'; g.fillRect(0, 0, screen.width, screen.height); } // fade onto black, not onto the last frame
       if (forceView && forceFade) g.globalAlpha = Math.max(0, 1 - ((now || performance.now()) - forceFade[0]) / forceFade[1]);
       drawLosses(forceView || lossView, !!forceView);
@@ -655,6 +657,40 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   // The overview (force: each side's whole force and its cost) or the end
   // screen (who's left standing, then each piece of equipment lost, the raw
   // resources and the bits), across the whole screen, the columns included
+  // ---- the victory parade: one of each stack left standing drives left to
+  // right across plains as wide as the screen, under who won ----
+  var PARADE = {speed: 75, gap: 72, lead: 50}; // art px per second, between units, off screen at the start
+  function paradeMs(n) { return (TW + PARADE.lead * 2 + (n - 1) * PARADE.gap) / PARADE.speed * 1000; }
+  function drawParade(P, now) {
+    var sp = +$('speed').value || 1, el = Math.max(0, now - P.t0) * sp / 1000;
+    g.save(); g.scale(K, K); g.translate(0, BAND);
+    g.beginPath(); g.rect(0, 0, TW, 160); g.clip();
+    var bg = engine.ART[engine.sceneArt('plains', false, false)];
+    if (bg) { // the plains and their mirror image, side by side, so there's no seam (and no middle)
+      for (var x = 0, k = 0; x < TW; x += bg.width, k++) {
+        if (k % 2) { g.save(); g.translate(x + bg.width, 0); g.scale(-1, 1); g.drawImage(bg, 0, 0); g.restore(); }
+        else g.drawImage(bg, x, 0);
+      }
+    } else { g.fillStyle = '#6aa84f'; g.fillRect(0, 0, TW, 160); }
+    P.units.forEach(function (u, i) {
+      var x = -PARADE.lead - i * PARADE.gap + el * PARADE.speed;
+      if (x > -60 && x < TW + 60) engine.paradeFigure(g, u, x, now, P.t0 - i * 137);
+    });
+    g.restore();
+    g.fillStyle = '#000'; g.fillRect(0, 0, TW * K, BAND * K);
+    var t = fitText(P.title, TW - 4, P.rgb);
+    put(t, Math.floor((TW - t.width) / 2), Math.floor((BAND - t.height) / 2));
+  }
+  function paradeOf(b) {
+    var sv = b.survivors, a = sv.attacker, d = sv.defender, list = [];
+    if (!a.length && !d.length) return null;
+    var title = a.length && !d.length ? 'Attackers won' : d.length && !a.length ? 'Defenders won' : 'Both sides still standing';
+    var rgb = a.length && !d.length ? RED : d.length && !a.length ? BLUE : WHITE;
+    a.concat(d).slice(0, 12).forEach(function (s, i) {
+      list.push({id: -10 - i, team: s.side === 'attacker' ? 1 : 0, type: lower(s.type), hp: 10, x: 0, y: 0, tile: 'plains', combo: comboOf(s), bob: i * 1.7});
+    });
+    return {title: title, rgb: rgb, units: list};
+  }
   function drawLosses(b, force) {
     var D = force ? b.forces : b.losses, num = function (n) { return Math.round(n).toLocaleString('en-US'); }, half = Math.floor(TW / 2);
     g.fillStyle = '#101216'; g.fillRect(0, 0, TW * K, AH * K);
@@ -759,7 +795,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
 
   // the last settings, in this browser
   var KEY = 'clopbattleplayer';
-  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code, #mvol, #overview')); }
+  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code, #mvol, #overview, #parade')); }
   function idOf(el) { return el.id || (el.closest('.panel').id + '.' + el.dataset.k); }
   function save() { var v = {}; fields().forEach(function (el) { v[idOf(el)] = el.type === 'checkbox' ? el.checked : el.value; }); store(KEY, JSON.stringify(v)); }
   (function restore() {
@@ -795,7 +831,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   async function fight(rec) {
     if (busy) return false;
-    setBusy(true); $('note').textContent = ''; lossView = null; columns(false); showQueue(null);
+    setBusy(true); $('note').textContent = ''; lossView = paradeView = null; columns(false); showQueue(null);
     try {
       var a = unit('atk', -1, 1), d = unit('def', -2, 0);
       var dmg = Math.max(0, +$('dmg').value || 0), ctr = Math.max(0, +$('ctr').value || 0);
@@ -922,7 +958,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     b.ticks.forEach(function (t) { Object.keys(t.units).forEach(function (id) { var u = t.units[id]; last[u.fid || u.side + id] = u; }); });
     Object.keys(last).forEach(function (k) {
       var u = last[k];
-      if (u.remaining > 0) out[u.side].push({armorImg: u.armorImg, weaponImg: u.weaponImg, armorName: u.armorName, weaponName: u.weaponName, nick: u.nick, n: u.remaining});
+      if (u.remaining > 0) out[u.side].push({side: u.side, type: u.type, armorImg: u.armorImg, weaponImg: u.weaponImg, armorName: u.armorName, weaponName: u.weaponName, nick: u.nick, n: u.remaining});
     });
     ['attacker', 'defender'].forEach(function (s) { out[s].sort(function (a, c) { return c.n - a.n; }); });
     return out;
@@ -1031,7 +1067,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     if (busy) return;
     var text = $('code').value.trim(), vid = null, b = null;
     if (!text) { $('bnote').textContent = 'Paste a battle code first.'; return; }
-    setBusy(true, true); stopped = false; lossView = forceView = forceFade = null; names = null;
+    setBusy(true, true); stopped = false; lossView = forceView = forceFade = paradeView = null; names = null;
     try {
       $('bnote').textContent = 'Working the battle out with warcalc…';
       b = await (await warcalc()).run(text);
@@ -1073,20 +1109,26 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       }
       names = null; showQueue(null);
       if (stopped) { music.stop(); $('bnote').textContent = 'Stopped.'; return; }
-      b.survivors = survivorsOf(b); lossView = b;
+      b.survivors = survivorsOf(b);
+      var P = $('parade').checked ? paradeOf(b) : null, endMs = 4000;
+      if (P) {
+        await Promise.all(P.units.map(function (u) { return u.combo ? engine.combo(u.combo).catch(function () {}) : null; }));
+        P.t0 = performance.now(); paradeView = P;
+        endMs = paradeMs(P.units.length) / (+$('speed').value || 1);
+      } else lossView = b;
       var la = b.losses.attacker, ld = b.losses.defender;
       $('bnote').textContent = 'Done: attackers lost ' + la.troops.toLocaleString('en-US') + ' troops (' + short(la.bits) + ' bits), defenders ' + ld.troops.toLocaleString('en-US') + ' (' + short(ld.bits) + ' bits).' + (b.stop === 'cap' ? ' warcalc stops a battle at its tick limit.' : '');
       if (vid) {
-        await sleep(4000); music.fade(2000); await sleep(2000); // the losses, held on screen as the music fades
+        await sleep(endMs); music.fade(2000); await sleep(2000); // the losses (or the parade), then held on screen as the music fades
         var file = await vid.stop(); vid = null;
         if (file && file.blob.size) {
           var name = 'battle-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + file.ext;
           download(file.blob, name);
           $('bnote').textContent += ' Saved ' + name + ' (' + (file.blob.size / 1e6).toFixed(1) + ' MB).';
         }
-      } else setTimeout(function () { if (!busy) music.fade(2000); }, 4000);
+      } else setTimeout(function () { if (!busy) music.fade(2000); }, endMs);
     } catch (e) {
-      names = null; forceView = forceFade = null; music.stop(); showQueue(null);
+      names = null; forceView = forceFade = paradeView = null; music.stop(); showQueue(null);
       $('bnote').textContent = stopped ? 'Stopped.' : 'Stopped: ' + e.message;
     } finally {
       if (vid) vid.stop();
