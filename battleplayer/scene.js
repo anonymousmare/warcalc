@@ -512,7 +512,9 @@ window.ClopScene = function (o) {
     var tile = o.tileAt ? o.tileAt(u) : (u.tile || '.'), terrain = SCENE[tile] ? tile : TERRAIN[tile] || 'plains';
     if (KIND[type] === 'ships') terrain = 'sea';
     var art = (L.oneSprite || L.sameArt) ? 'def' : (u.team === 1 ? 'atk' : 'def');
-    return {u: u, type: type, lay: lay, left: left, key: type + '_' + art, figs: figs, hp: hp, terrain: terrain};
+    // u.num: what the HP digits say instead of the figures (counting down to u.numAfter as it's hit)
+    return {u: u, type: type, lay: lay, left: left, key: type + '_' + art, figs: figs, hp: hp, terrain: terrain,
+      num: u.num === undefined ? undefined : Math.max(0, Math.round(u.num))};
   }
   function figPos(side, f, now) {
     var x = side.left ? 120 - f.slot[0] : 120 + f.slot[0], y = f.slot[1];
@@ -601,7 +603,7 @@ window.ClopScene = function (o) {
     if (ART.hpempty) sx.drawImage(ART.hpempty, pos[0], pos[1]);
     if (ART.hpfill) { var w = seg.x0 + lit * (seg.w + seg.gap); sx.drawImage(ART.hpfill, 0, 0, w, ART.hpfill.height, pos[0], pos[1], w, ART.hpfill.height); }
     sx.drawImage(bar, pos[0], pos[1]);
-    if (ART.digits) drawNumber(sx, ART.digits, side.hp, pos[0] + hb.digit[0], pos[1] + hb.digit[1], hb.digitGap);
+    if (ART.digits) drawNumber(sx, ART.digits, side.num !== undefined ? side.num : side.hp, pos[0] + hb.digit[0], pos[1] + hb.digit[1], hb.digitGap);
   }
   // HP digits: digits.png is ten equal cells, 0-9. Each digit is drawn only
   // as wide as its own pixels and the next follows gap (default 1) pixels
@@ -633,8 +635,11 @@ window.ClopScene = function (o) {
     var fit = o.fit ? o.fit(cv) : {x: Math.round((cv.width - 240 * Math.max(1, Math.floor(Math.min(cv.width / 240, cv.height / 160)))) / 2), y: 0, k: Math.max(1, Math.floor(Math.min(cv.width / 240, cv.height / 160)))};
     cx.clearRect(0, 0, cv.width, cv.height);
     if (!scene) return;
-    var slide = ease((now - scene.t0) * speed() / TIMING.slideMs);
-    if (scene.closing) slide = 1 - ease((now - scene.closing) * speed() / TIMING.slideMs);
+    var slideOf = function (s) {
+      var c = s.closing || scene.closing, v = ease((now - (s.t0 || scene.t0)) * speed() / TIMING.slideMs);
+      return c ? Math.min(v, 1 - ease((now - c) * speed() / TIMING.slideMs)) : v;
+    };
+    var slideL = slideOf(scene.L), slideR = slideOf(scene.R), slide = Math.max(slideL, slideR);
     var shake = 0;
     if (scene.shake) {
       var sa = (now - scene.shake.t0) * speed() / TIMING.shakeMs;
@@ -642,7 +647,7 @@ window.ClopScene = function (o) {
     }
     if (o.dim !== false) { cx.fillStyle = 'rgba(0,0,0,' + (0.6 * slide) + ')'; cx.fillRect(0, 0, cv.width, cv.height); }
     sx.clearRect(0, 0, 240, 160);
-    var off = Math.round((1 - slide) * 150);
+    var offL = Math.round((1 - slideL) * 150), offR = Math.round((1 - slideR) * 150);
     sceneFx = sceneFx.filter(function (a) { // which frame each effect is on (-1: not yet)
       var f = a.f, el = (now - a.t0) * speed() * (f.fps || 60) / 1000;
       a.i = -1;
@@ -656,9 +661,9 @@ window.ClopScene = function (o) {
     });
     sx.save(); sx.translate(shake, 0);
     // both backgrounds first, then each side's figures
-    [scene.L, scene.R].forEach(function (side) { drawBg(sx, side.bg, side.left, (now - scene.t0) * speed(), +(ucfg(side.type).bgScroll || 0), side.left ? -off : off); });
-    drawHalf(scene.L, now, -off);
-    drawHalf(scene.R, now, off);
+    [scene.L, scene.R].forEach(function (side) { drawBg(sx, side.bg, side.left, (now - scene.t0) * speed(), +(ucfg(side.type).bgScroll || 0), side.left ? -offL : offR); });
+    drawHalf(scene.L, now, -offL);
+    drawHalf(scene.R, now, offR);
     sx.restore();
     cx.imageSmoothingEnabled = false;
     cx.drawImage(stage, 0, 0, 240, 160, fit.x, fit.y, 240 * fit.k, 160 * fit.k);
@@ -1006,15 +1011,18 @@ window.ClopScene = function (o) {
     // none left standing: its whole-fight loop goes quiet as the last one goes
     if (to.loop && keep === 0 && lastBoom >= 0) to.loop.stop(lastBoom, 250);
     await sleep(firstHit + lastLand);
-    var start0 = to.hp, steps = start0 - Math.max(0, hpAfter);
-    for (var k = 1; k <= steps; k++) { await sleep(80); to.hp = start0 - k; }
+    var start0 = to.hp, steps = start0 - Math.max(0, hpAfter), num0 = to.num, numTo = to.u.numAfter;
+    var countNum = function (q) { if (num0 !== undefined && numTo !== undefined) to.num = Math.max(0, Math.round(num0 + (numTo - num0) * q)); };
+    for (var k = 1; k <= steps; k++) { await sleep(80); to.hp = start0 - k; countNum(k / steps); }
+    if (!steps) countNum(1);
     // the rest of it plays out (up to 1.5s more) from the last shot landing
     var landed = firstHit + lastLand;
     await sleep(Math.max(250, Math.min(end, landed + 1500) - landed - 80 * steps));
   }
-  async function driveIn() {
+  async function driveIn(sides) {
     var longest = 0, now = performance.now();
-    [scene.L, scene.R].forEach(function (side) {
+    sides = sides || [scene.L, scene.R];
+    sides.forEach(function (side) {
       var e = enterOf(side.type), mv = UNITS[side.key + '_move'];
       if (!e) return;
       longest = Math.max(longest, e.ms);
@@ -1037,11 +1045,12 @@ window.ClopScene = function (o) {
     });
     if (!longest) return;
     await sleep(longest);
-    [scene.L, scene.R].forEach(function (side) { side.figs.forEach(function (f) { if (f.anim === 'move') { f.anim = 'idle'; f.t0 = performance.now(); } f.cycle = null; }); });
+    sides.forEach(function (side) { side.figs.forEach(function (f) { if (f.anim === 'move') { f.anim = 'idle'; f.t0 = performance.now(); } f.cycle = null; }); });
     await sleep(9 * TICK); // the lurch on stopping
-    [scene.L, scene.R].forEach(function (side) { side.figs.forEach(function (f) { f.enter = null; }); });
+    sides.forEach(function (side) { side.figs.forEach(function (f) { f.enter = null; }); });
   }
-  async function play(a, d, dmg, counter) {
+  async function play(a, d, dmg, counter, opts) {
+    opts = opts || {};
     await ready;
     L = o.layout(); var pre = [a.combo || (a.type || '').toLowerCase(), d.combo || (d.type || '').toLowerCase()];
     await preloadFx(pre.concat(a.combo ? partKeys(a.combo) : [], d.combo ? partKeys(d.combo) : []));
@@ -1049,32 +1058,38 @@ window.ClopScene = function (o) {
     if (d.combo) await combo(d.combo);
     L = o.layout();
     var aHp = a.hpf !== undefined ? a.hpf : a.hp, dHp = d.hpf !== undefined ? d.hpf : d.hp;
-    scene = {L: sideOf(a, true, aHp), R: sideOf(d, false, dHp), t0: performance.now(), closing: 0, shake: null};
+    var held = scene && scene.held, t0 = performance.now(), R = sideOf(d, false, dHp);
+    R.t0 = t0;
+    if (held) { scene.R = R; scene.held = false; scene.closing = 0; scene.shake = null; }
+    else { scene = {L: sideOf(a, true, aHp), R: R, t0: t0, closing: 0, shake: null}; scene.L.t0 = t0; }
+    var fresh = held ? [scene.R] : [scene.L, scene.R];
     // Each side shows the ground under its own unit (a unicorn firing from
     // range keeps its own tile); two flyers fight in the sky.
     // (by the real unit types: with one sprite for every unit the art says nothing)
     var flies = function (u) { return KIND[(u.type || '').toLowerCase()] === 'flyers'; };
-    if (flies(a) && flies(d)) scene.L.terrain = scene.R.terrain = 'sky';
+    if (flies(a) && flies(d)) { if (!held) scene.L.terrain = 'sky'; if (scene.L.terrain === 'sky') scene.R.terrain = 'sky'; }
     // the pictures: a 2_ variant now and then (both sides together on the same ground)
     var force = o.sceneVariant ? o.sceneVariant() : null, roll = function () { return force === true || force === false ? force : Math.random() < VARIANT_CHANCE; };
-    var vL = roll(), vR = scene.L.terrain === scene.R.terrain ? vL : roll();
-    scene.L.bg = sceneArt(scene.L.terrain, false, vL); scene.R.bg = sceneArt(scene.R.terrain, true, vR);
+    if (!held) { scene.L.variant = roll(); scene.L.bg = sceneArt(scene.L.terrain, false, scene.L.variant); }
+    var vR = scene.L.terrain === scene.R.terrain ? scene.L.variant : roll();
+    scene.R.bg = sceneArt(scene.R.terrain, true, vR);
     log('scene: ' + scene.L.bg + ' | ' + scene.R.bg);
     // Units that drive in wait where their drive starts while the scene
     // slides open (an enter that hasn't begun: t0 in the future).
-    [scene.L, scene.R].forEach(function (side) {
+    fresh.forEach(function (side) {
       var e = enterOf(side.type);
       if (e) side.figs.forEach(function (f) { f.enter = {t0: Infinity, ms: e.ms, dx: e.dx, dy: e.dy, ease: e.ease, rock: e.rock}; });
     });
     sceneFx = []; sceneProj = [];
     preloadSounds([scene.L.type, scene.R.type].concat(partKeys(scene.L.type), partKeys(scene.R.type)));
-    sideLoop(scene.L); sideLoop(scene.R);
+    fresh.forEach(sideLoop);
     log('scene opens: ' + a.type + ' vs ' + d.type);
     // Driving in starts as the scene opens; with no drive-in, the first shot
     // waits only for the scene to finish sliding open.
     var opened = sleep(TIMING.slideMs);
-    await driveIn();
+    await driveIn(fresh);
     await opened;
+    if (!scene) return;
     log('scene in place');
     d.hpf = Math.max(0, dHp - dmg);
     await shoot(scene.L, scene.R, Math.ceil(d.hpf - 1e-9));
@@ -1086,6 +1101,16 @@ window.ClopScene = function (o) {
       }
     }
     await sleep(TIMING.holdMs);
+    if (!scene) return;
+    if (opts.hold && scene.L.figs.some(function (f) { return !f.gone && !f.dying; })) {
+      // only the right side goes; the left waits for the next play
+      var gone = scene.R;
+      gone.closing = performance.now();
+      if (gone.loop) gone.loop.stop(0, gone.loopFade > 0 ? gone.loopFade : TIMING.slideMs);
+      await sleep(TIMING.slideMs);
+      if (scene) { scene.held = true; sceneFx = []; sceneProj = []; }
+      return;
+    }
     scene.closing = performance.now();
     stopLoops(TIMING.slideMs);
     log('scene closes');

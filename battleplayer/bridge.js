@@ -39,8 +39,9 @@
       var d = deathCosts(r.units, isAtk);
       out.troops += d.troops; out.hire += d.hire; out.gear += d.gear; addRes(out.res, d.res);
       d.items.forEach(function (it) {
-        var k = [it.u.type, it.u.weapon, it.u.armor].join("|");
-        var row = items[k] || (items[k] = {type: it.u.type, weapon: it.u.weapon, armor: it.u.armor,
+        // a named stack keeps its own line (and its name)
+        var k = [it.u.type, it.u.weapon, it.u.armor, it.u.nick || ""].join("|");
+        var row = items[k] || (items[k] = {type: it.u.type, weapon: it.u.weapon, armor: it.u.armor, nick: it.u.nick || "",
           weaponName: label(it.u.weapon), armorName: label(it.u.armor),
           weaponImg: gearImgSrc(it.u.weapon, true), armorImg: gearImgSrc(it.u.armor, true), n: 0});
         row.n += it.n;

@@ -566,7 +566,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   function textPic(s, rgb) {
     var key = rgb.join() + '|' + s; if (TEXT[key]) return TEXT[key];
     if (!ROWS) { // every line takes the same rows, so names sit on one baseline
-      var r = inkOf('ÁHgjyp|'), top = 24, bot = 0;
+      var r = inkOf('Hgjyp'), top = 24, bot = 0;
       for (var y = 0; y < 24; y++) for (var x0 = 0; x0 < r.w; x0++) if (r.on[y * r.w + x0]) { top = Math.min(top, y); bot = Math.max(bot, y); }
       ROWS = [top, bot >= top ? bot : 23];
     }
@@ -633,36 +633,45 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     g.fillStyle = '#101216'; g.fillRect(0, 0, AW * K, AH * K);
     band('Attackers lost ' + b.losses.attacker.troops.toLocaleString('en-US'), 'Defenders lost ' + b.losses.defender.troops.toLocaleString('en-US'), RED, BLUE);
     g.fillStyle = '#2a2e35'; g.fillRect(119 * K, BAND * K, 2 * K, (AH - BAND) * K);
+    // the icons at their own size, as warcalc shows them (one icon pixel to
+    // one CSS pixel, whatever the zoom); everything else on the art grid
+    var IK = Math.max(1, Math.round(DPR)), th = textPic('0', WHITE).height;
+    function iw(im) { return im ? im.width * IK / K : 0; }
+    function ih(im) { return im ? im.height * IK / K : 0; }
+    function putIcon(im, x, y) { g.drawImage(im, Math.round(x * K), Math.round(y * K), im.width * IK, im.height * IK); }
+    // rows as tall as the icons or the letters (descenders may hang into the gap below)
+    var rowH = Math.max(th - 2, Math.ceil(16 * IK / K)) + 1, ty = Math.floor((rowH - 9) / 2);
     [['attacker', 0], ['defender', 121]].forEach(function (s) {
-      var d = b.losses[s[0]], x0 = s[1] + 3, y = BAND + 3, bottom = AH - 2;
+      var d = b.losses[s[0]], x0 = s[1] + 3, y = BAND + 2, right = s[1] + 117, bottom = AH - 1;
       if (!d.troops) { put(textPic('Nothing lost.', DIM), x0, y); return; }
       // the resources, icon then amount, as many to a line as fit
       var res = b.resources.filter(function (r) { return d.rawRes[r.key] > 0; }), lines = [[]], lx = 0;
       res.forEach(function (r) {
-        var im = icon(r.img), t = textPic(short(d.rawRes[r.key]), WHITE), w = (im ? im.width + 1 : 0) + t.width;
-        if (lx && lx + w > 114) { lines.push([]); lx = 0; }
+        var im = icon(r.img), t = textPic(short(d.rawRes[r.key]), WHITE), w = Math.ceil(iw(im)) + (im ? 1 : 0) + t.width;
+        if (lx && lx + w > right - x0) { lines.push([]); lx = 0; }
         lines[lines.length - 1].push({im: im, t: t, x: lx}); lx += w + 4;
       });
-      var resRows = res.length ? lines.length : 0, unitRoom = Math.max(1, Math.floor((bottom - y - resRows * 17 - 14) / 17));
+      var resRows = res.length ? lines.length : 0, unitRoom = Math.max(1, Math.floor((bottom - y - th - 2 - resRows * rowH - 3) / rowH));
       var items = d.items, shown = items.length > unitRoom ? items.slice(0, unitRoom - 1) : items;
       shown.forEach(function (it) {
         var ar = icon(it.armorImg), wp = icon(it.weaponImg), x = x0;
-        if (ar) { put(ar, x, y + 16 - ar.height); x += ar.width + 1; }
-        if (wp) { put(wp, x, y + 16 - wp.height); x += wp.width + 2; }
-        if (!ar && !wp) { var nm = fitText(it.armorName + ' ' + it.weaponName, 70, DIM); put(nm, x, y + 2); x += nm.width + 2; }
-        put(textPic('-' + it.n.toLocaleString('en-US'), WHITE), x, y + 2);
-        y += 17;
+        [ar, wp].forEach(function (im) { if (im) { putIcon(im, x, y + (rowH - 1 - ih(im)) / 2); x += iw(im) + 1; } });
+        x = Math.ceil(x) + 1;
+        if (!ar && !wp) { var nm = fitText(it.armorName + ' ' + it.weaponName, 70, DIM); put(nm, x, y + ty); x += nm.width + 1; }
+        var n = textPic('-' + it.n.toLocaleString('en-US'), WHITE); put(n, x, y + ty); x += n.width + 2;
+        if (it.nick && right - x > 12) put(fitText(it.nick, right - x, DIM), x, y + ty); // a named stack's name
+        y += rowH;
       });
-      if (shown.length < items.length) { put(textPic('+' + (items.length - shown.length) + ' more', DIM), x0, y + 2); y += 17; }
-      if (res.length) lines.forEach(function (line, j) {
-        var ry = y + j * 17;
+      if (shown.length < items.length) { put(textPic('+' + (items.length - shown.length) + ' more', DIM), x0, y + ty); y += rowH; }
+      y += 2;
+      if (res.length) lines.forEach(function (line) {
         line.forEach(function (c) {
-          if (c.im) put(c.im, x0 + c.x, ry + 16 - c.im.height);
-          put(c.t, x0 + c.x + (c.im ? c.im.width + 1 : 0), ry + 2);
+          if (c.im) putIcon(c.im, x0 + c.x, y + (rowH - 1 - ih(c.im)) / 2);
+          put(c.t, x0 + c.x + (c.im ? Math.ceil(iw(c.im)) + 1 : 0), y + ty);
         });
+        y += rowH;
       });
-      y += resRows * 17;
-      put(textPic('Bits ' + short(d.bits), WHITE), x0, Math.min(y + 1, bottom - 11));
+      put(textPic('Bits ' + short(d.bits), WHITE), x0, Math.min(y + 1, bottom - th));
     });
   }
 
@@ -795,7 +804,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         if (!A || !D) return;
         var remA = A.size - (taken[l.aid] || 0), remD = D.size - (taken[l.did] || 0);
         taken[l.did] = (taken[l.did] || 0) + l.damage;
-        out.push({tick: t.tick, i: i + 1, n: t.log.length, A: A, D: D, remA: remA, remD: remD, damage: l.damage});
+        out.push({tick: t.tick, i: i + 1, n: t.log.length, A: A, D: D, aKey: A.fid || A.side + l.aid, remA: remA, remD: remD, damage: l.damage});
       });
     });
     return out;
@@ -824,9 +833,12 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         names = [nameOf(A), nameOf(D)];
         $('bnote').textContent = 'Tick ' + x.tick + ', ' + x.i + ' of ' + x.n + ': ' + nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage) + ' (' + (k + 1) + ' of ' + ex.length + ' in all)';
         var ground = function (u) { return u.side === 'attacker' ? $('bgA').value : $('bgD').value; };
-        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A)},
-                          {id: -2, team: D.side === 'attacker' ? 1 : 0, type: lower(D.type), hp: before, x: 0, y: 0, tile: ground(D), combo: comboOf(D)},
-                          before - after, null);
+        // the HP digits say the real troops; the figures stay on the 10 scale.
+        // The same stack shooting again next stays on screen (only the target changes)
+        var next = ex[k + 1], again = !!next && next.aKey === x.aKey;
+        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A), num: x.remA},
+                          {id: -2, team: D.side === 'attacker' ? 1 : 0, type: lower(D.type), hp: before, x: 0, y: 0, tile: ground(D), combo: comboOf(D), num: x.remD, numAfter: Math.max(0, x.remD - x.damage)},
+                          before - after, null, {hold: again && !stopped});
       }
       names = null;
       if (stopped) { $('bnote').textContent = 'Stopped.'; return; }
