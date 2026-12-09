@@ -1097,7 +1097,12 @@ window.ClopScene = function (o) {
     if (!scene) return;
     log('scene in place');
     d.hpf = Math.max(0, dHp - dmg);
-    await shoot(scene.L, scene.R, Math.ceil(d.hpf - 1e-9));
+    if (counter && opts.together) {
+      // {together: true}: both sides fire at once (and may both go down)
+      a.hpf = Math.max(0, aHp - counter.damage);
+      await Promise.all([shoot(scene.L, scene.R, Math.ceil(d.hpf - 1e-9)), shoot(scene.R, scene.L, Math.ceil(a.hpf - 1e-9))]);
+      counter = null;
+    } else await shoot(scene.L, scene.R, Math.ceil(d.hpf - 1e-9));
     if (counter) {
       a.hpf = Math.max(0, aHp - counter.damage);
       if (scene.R.figs.some(function (f) { return !f.gone && !f.dying; })) {

@@ -804,24 +804,60 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   function nameOf(u) { return u.nick || u.armorName + ' ' + u.weaponName; }
   // every line of every tick's exchange log, with how many troops each
-  // stack had left at that moment of the tick
+  // stack had left at that moment of the tick. A tick's shots all happen at
+  // once in warcalc, so they can play in any order: each stack fires before
+  // the shot that finishes it off (otherwise warcalc's order), so nothing
+  // fires after it's gone. Two stacks that finish each other off fire at
+  // once, in one cut-in (a trade).
+  var GHOSTS = {before: 0, after: 0, trades: 0};
   function exchangesOf(b) {
     var first = {}, out = [];
+    GHOSTS = {before: 0, after: 0, trades: 0};
     b.ticks.forEach(function (t) {
-      var taken = {};
       Object.keys(t.units).forEach(function (id) {
         var u = t.units[id], k = u.fid || u.side + id;
         if (!(k in first)) first[k] = u.size;
         u.base = first[k] || u.size || 1;
       });
-      t.log.forEach(function (l, i) {
-        var A = t.units[l.aid], D = t.units[l.did];
-        if (!A || !D) return;
-        var remA = A.size - (taken[l.aid] || 0), remD = D.size - (taken[l.did] || 0);
-        taken[l.did] = (taken[l.did] || 0) + l.damage;
-        out.push({tick: t.tick, i: i + 1, n: t.log.length, A: A, D: D, aKey: A.fid || A.side + l.aid, remA: remA, remD: remD, damage: l.damage});
-      });
+      var size = function (id) { return t.units[id].size; };
+      var left = t.log.map(function (l, i) { return {l: l, i: i}; }).filter(function (e) { return t.units[e.l.aid] && t.units[e.l.did]; });
+      // (how many shots warcalc's own order has fired from stacks already gone)
+      var t0 = {}; left.forEach(function (e) { if (size(e.l.aid) - (t0[e.l.aid] || 0) <= 0) GHOSTS.before++; t0[e.l.did] = (t0[e.l.did] || 0) + e.l.damage; });
+      var taken = {};
+      var rem = function (id) { return size(id) - (taken[id] || 0); };
+      var firesLater = function (id, skip) { return left.some(function (e) { return e !== skip && e.l.aid === id; }); };
+      var safe = function (e) { return rem(e.l.did) - e.l.damage > 0 || !firesLater(e.l.did, e); };
+      var take = function (e) { left.splice(left.indexOf(e), 1); };
+      var line = function (e) {
+        var A = t.units[e.l.aid], D = t.units[e.l.did];
+        return {tick: t.tick, i: e.i + 1, n: t.log.length, A: A, D: D, aKey: A.fid || A.side + e.l.aid, remA: rem(e.l.aid), remD: rem(e.l.did), damage: e.l.damage};
+      };
+      while (left.length) {
+        var e = left.filter(safe)[0];
+        if (e) { var x = line(e); if (x.remA <= 0) GHOSTS.after++; taken[e.l.did] = (taken[e.l.did] || 0) + e.l.damage; out.push(x); take(e); continue; }
+        // stuck: a pair finishing each other off (best: neither fires at anyone else)
+        var pair = null, best = -1;
+        left.forEach(function (e1) {
+          left.forEach(function (e2) {
+            if (e2 === e1 || e2.l.aid !== e1.l.did || e2.l.did !== e1.l.aid) return;
+            var others = left.filter(function (o) { return o !== e1 && o !== e2 && (o.l.aid === e1.l.aid || o.l.aid === e2.l.aid); }).length;
+            var score = others ? 0 : 1;
+            if (score > best) { best = score; pair = [e1, e2]; }
+          });
+        });
+        if (pair) {
+          var tr = line(pair[0]); tr.trade = true; tr.back = pair[1].l.damage; tr.i2 = pair[1].i + 1;
+          taken[pair[0].l.did] = (taken[pair[0].l.did] || 0) + pair[0].l.damage;
+          taken[pair[1].l.did] = (taken[pair[1].l.did] || 0) + pair[1].l.damage;
+          GHOSTS.trades++; out.push(tr); take(pair[0]); take(pair[1]);
+          continue;
+        }
+        // a longer loop (rare): warcalc's order for this one
+        e = left[0]; var g = line(e); if (g.remA <= 0) GHOSTS.after++;
+        taken[e.l.did] = (taken[e.l.did] || 0) + e.l.damage; out.push(g); take(e);
+      }
     });
+    window.__bpGhosts = GHOSTS; // (to check how many shots came from stacks already gone)
     return out;
   }
   // troops to the cut-in's 10 figures, against the stack as it started the battle
@@ -945,15 +981,18 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         var x = ex[k], A = x.A, D = x.D;
         showQueue(ex, k);
         var hA = Math.max(1, figs(A, x.remA)), before = Math.max(1, figs(D, x.remD)), after = figs(D, x.remD - x.damage);
+        var aAfter = x.trade ? figs(A, x.remA - x.back) : hA;
         names = [nameOf(A), nameOf(D)];
-        $('bnote').textContent = 'Tick ' + x.tick + ', ' + x.i + ' of ' + x.n + ': ' + nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage) + ' (' + (k + 1) + ' of ' + ex.length + ' in all)';
+        $('bnote').textContent = 'Tick ' + x.tick + ': ' + (x.trade
+          ? nameOf(A) + ' and ' + nameOf(D) + ' fire at once, ' + short(x.damage) + ' and ' + short(x.back)
+          : nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage)) + ' (' + (k + 1) + ' of ' + ex.length + ')';
         var ground = function (u) { return u.side === 'attacker' ? $('bgA').value : $('bgD').value; };
         // the HP digits say the real troops; the figures stay on the 10 scale.
         // The same stack shooting again next stays on screen (only the target changes)
         var next = ex[k + 1], again = !!next && next.aKey === x.aKey;
-        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A), num: x.remA},
+        await engine.play({id: -1, team: A.side === 'attacker' ? 1 : 0, type: lower(A.type), hp: hA, x: 0, y: 0, tile: ground(A), combo: comboOf(A), num: x.remA, numAfter: x.trade ? Math.max(0, x.remA - x.back) : undefined},
                           {id: -2, team: D.side === 'attacker' ? 1 : 0, type: lower(D.type), hp: before, x: 0, y: 0, tile: ground(D), combo: comboOf(D), num: x.remD, numAfter: Math.max(0, x.remD - x.damage)},
-                          before - after, null, {hold: again && !stopped});
+                          before - after, x.trade ? {damage: hA - aAfter} : null, {hold: again && !stopped, together: !!x.trade});
       }
       names = null; showQueue(null);
       if (stopped) { music.stop(); $('bnote').textContent = 'Stopped.'; return; }
