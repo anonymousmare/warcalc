@@ -781,10 +781,13 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     ['fight', 'gif', 'playb', 'video'].forEach(function (id) { $(id).disabled = b; });
     $('stopb').disabled = !(b && battle);
   }
+  // flying armour always fights in the sky, whatever ground is picked
+  var FLYERS = {Wonder: 1, Griffin: 1, Dragon: 1};
+  function tileOf(armor, picked) { return FLYERS[armor] ? 'sky' : picked; }
   function unit(side, id, team) {
     var t = part(side, 'type').value, a = part(side, 'armor').value, w = part(side, 'weapon').value;
     return {id: id, team: team, type: t, hp: Math.max(1, Math.min(10, +part(side, 'hp').value || 10)), x: 0, y: 0,
-      tile: part(side, 'ground').value, combo: a && w && PLAYER.equip[t] ? t + '/' + a + '/' + w : ''};
+      tile: tileOf(a, part(side, 'ground').value), combo: a && w && PLAYER.equip[t] ? t + '/' + a + '/' + w : ''};
   }
   function panelName(side) {
     var a = part(side, 'armor').value, w = part(side, 'weapon').value;
@@ -1059,7 +1062,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         $('bnote').textContent = 'Tick ' + x.tick + ': ' + (x.trade
           ? nameOf(A) + ' and ' + nameOf(D) + ' fire at once, ' + short(x.damage) + ' and ' + short(x.back)
           : nameOf(A) + ' hits ' + nameOf(D) + ' for ' + short(x.damage) + (x.ret ? ', which fires back for ' + short(x.back) : '')) + ' (' + (k + 1) + ' of ' + ex.length + ')';
-        var ground = function (u) { return u.side === 'attacker' ? $('bgA').value : $('bgD').value; };
+        var ground = function (u) { return tileOf(u.armorName, u.side === 'attacker' ? $('bgA').value : $('bgD').value); };
         // the HP digits say the real troops; the figures stay on the 10 scale.
         // The same stack shooting again next stays on screen (only the target changes)
         var next = ex[k + 1], again = !!next && next.aKey === x.aKey;
