@@ -1,0 +1,15 @@
+{
+ "w": 71,
+ "h": 45,
+ "ox": -84,
+ "oy": -60,
+ "fps": 60,
+ "ticks": [
+  4,
+  4,
+  4,
+  6,
+  6
+ ],
+ "source": "explosion with debris"
+}

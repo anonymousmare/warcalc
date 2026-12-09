@@ -1,0 +1,16 @@
+{
+ "w": 69,
+ "h": 51,
+ "ox": -100,
+ "oy": -37,
+ "fps": 60,
+ "ticks": [
+  4,
+  4,
+  6,
+  6,
+  5,
+  1
+ ],
+ "source": "explosion, smoke rings and debris A"
+}

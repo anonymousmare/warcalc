@@ -1,0 +1,19 @@
+{
+ "w": 66,
+ "h": 45,
+ "ox": -87,
+ "oy": -57,
+ "fps": 60,
+ "ticks": [
+  4,
+  4,
+  4,
+  6,
+  8,
+  8,
+  8,
+  8,
+  8
+ ],
+ "source": "shell hit: explosion, fire, smoke cloud"
+}
