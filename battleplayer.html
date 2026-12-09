@@ -386,6 +386,8 @@ input[type=number]{width:80px}
 #code{width:100%;min-height:52px;resize:vertical;font:12px/1.35 var(--mono,monospace);word-break:break-all}
 .battlebar{margin-top:8px;justify-content:flex-start}
 .battlebar select{width:auto}
+#musicname{color:var(--text-dim);font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mvol{width:110px;vertical-align:middle}
 #bnote{color:var(--text-dim);font-size:12px;margin-top:8px;min-height:1.4em}
 h3.sub{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);font-weight:500;margin:0 0 8px}
 /* square corners everywhere, whatever a theme says */
@@ -436,6 +438,12 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
    <button class="btn btn-success" id="playb" disabled>Play battle</button>
    <button class="btn" id="video" disabled title="plays the battle and saves it as a video, with sound">Save video</button>
    <button class="btn" id="stopb" disabled>Stop</button>
+  </div>
+  <div class="bar battlebar">
+   <button class="btn" id="musicbtn" title="a song from your computer, played under the battle and into the video. It isn't uploaded anywhere: it stays in this browser">Music…</button><input type="file" id="musicfile" accept="audio/*" hidden>
+   <span id="musicname">No music</span>
+   <button class="btn" id="musicoff" style="display:none">Remove</button>
+   <label title="the music's volume (the battle sounds stay as they are)">Volume <input type="range" id="mvol" min="0" max="100" value="40"></label>
   </div>
   <div class="note" id="bnote">Each line of warcalc's exchange log plays as one fight, shooter on the left; the losses come up at the end.</div>
  </section>
@@ -701,7 +709,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
 
   // the last settings, in this browser
   var KEY = 'clopbattleplayer';
-  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code')); }
+  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code, #mvol')); }
   function idOf(el) { return el.id || (el.closest('.panel').id + '.' + el.dataset.k); }
   function save() { var v = {}; fields().forEach(function (el) { v[idOf(el)] = el.type === 'checkbox' ? el.checked : el.value; }); store(KEY, JSON.stringify(v)); }
   (function restore() {
@@ -811,6 +819,62 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   // troops to the cut-in's 10 figures, against the stack as it started the battle
   function figs(u, rem) { return Math.max(0, Math.min(10, Math.ceil(10 * rem / u.base - 1e-9))); }
+  // ---- music: a song of your own under the battle (and in the video). It
+  // plays through the scene's sound, so the video's sound tap records it.
+  // Kept in this browser (IndexedDB), never sent anywhere. ----
+  var music = (function () {
+    var el = new Audio(), url = null, ctx = null, gain = null, timer = null;
+    el.loop = true; el.preload = 'auto';
+    function hook() {
+      var c = window.__bpAudio; if (!c) return false;
+      if (!ctx) { ctx = c; gain = c.createGain(); c.createMediaElementSource(el).connect(gain); gain.connect(c.destination); }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx === c;
+    }
+    function vol() { var v = +$('mvol').value / 100; return v * v; } // the slider by ear
+    return {
+      set: function (blob, name) {
+        if (url) URL.revokeObjectURL(url);
+        url = blob ? URL.createObjectURL(blob) : null; el.pause(); if (url) el.src = url; else el.removeAttribute('src');
+        $('musicname').textContent = blob ? name : 'No music'; $('musicoff').style.display = blob ? '' : 'none';
+      },
+      start: function () {
+        clearTimeout(timer); if (!url || !hook()) return;
+        gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setValueAtTime(vol(), ctx.currentTime);
+        el.currentTime = 0; el.play().catch(function () {});
+      },
+      fade: function (ms) {
+        if (!gain || el.paused) return;
+        var t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + ms / 1000);
+        clearTimeout(timer); timer = setTimeout(function () { el.pause(); }, ms + 50);
+      },
+      stop: function () { clearTimeout(timer); el.pause(); },
+      volume: function () { if (gain && !el.paused) gain.gain.setValueAtTime(vol(), ctx.currentTime); }
+    };
+  })();
+  function musicDb(mode, act) {
+    return new Promise(function (ok) {
+      try {
+        var r = indexedDB.open('clopbattleplayer', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('music'); };
+        r.onerror = function () { ok(null); };
+        r.onsuccess = function () {
+          try { var q = act(r.result.transaction('music', mode).objectStore('music')); q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; }
+          catch (e) { ok(null); }
+        };
+      } catch (e) { ok(null); }
+    });
+  }
+  musicDb('readonly', function (st) { return st.get('track'); }).then(function (v) { if (v && v.blob) music.set(v.blob, v.name); });
+  $('musicbtn').onclick = function () { $('musicfile').click(); };
+  $('musicfile').onchange = function () {
+    var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+    music.set(f, f.name);
+    musicDb('readwrite', function (st) { return st.put({name: f.name, blob: f}, 'track'); });
+  };
+  $('musicoff').onclick = function () { music.set(null); musicDb('readwrite', function (st) { return st.delete('track'); }); };
+  $('mvol').addEventListener('input', function () { music.volume(); });
+
   var stopped = false;
   function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   async function playBattle(record) {
@@ -827,6 +891,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       ['attacker', 'defender'].forEach(function (s) { b.losses[s].items.forEach(function (it) { urls.push(it.armorImg, it.weaponImg); }); });
       await Promise.all([fontReady, loadIcons(urls)]);
       if (record) vid = startVideo();
+      music.start();
       for (var k = 0; k < ex.length && !stopped; k++) {
         var x = ex[k], A = x.A, D = x.D;
         var hA = Math.max(1, figs(A, x.remA)), before = Math.max(1, figs(D, x.remD)), after = figs(D, x.remD - x.damage);
@@ -841,21 +906,21 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
                           before - after, null, {hold: again && !stopped});
       }
       names = null;
-      if (stopped) { $('bnote').textContent = 'Stopped.'; return; }
+      if (stopped) { music.stop(); $('bnote').textContent = 'Stopped.'; return; }
       lossView = b;
       var la = b.losses.attacker, ld = b.losses.defender;
       $('bnote').textContent = 'Done: attackers lost ' + la.troops.toLocaleString('en-US') + ' troops (' + short(la.bits) + ' bits), defenders ' + ld.troops.toLocaleString('en-US') + ' (' + short(ld.bits) + ' bits).' + (b.stop === 'cap' ? ' warcalc stops a battle at its tick limit.' : '');
       if (vid) {
-        await sleep(6000); // the losses, held on screen
+        await sleep(4000); music.fade(2000); await sleep(2000); // the losses, held on screen as the music fades
         var file = await vid.stop(); vid = null;
         if (file && file.blob.size) {
           var name = 'battle-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + file.ext;
           download(file.blob, name);
           $('bnote').textContent += ' Saved ' + name + ' (' + (file.blob.size / 1e6).toFixed(1) + ' MB).';
         }
-      }
+      } else setTimeout(function () { if (!busy) music.fade(2000); }, 4000);
     } catch (e) {
-      names = null;
+      names = null; music.stop();
       $('bnote').textContent = stopped ? 'Stopped.' : 'Stopped: ' + e.message;
     } finally {
       if (vid) vid.stop();
@@ -864,7 +929,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   $('playb').onclick = function () { playBattle(false); };
   $('video').onclick = function () { playBattle(true); };
-  $('stopb').onclick = function () { stopped = true; engine.stop(); engine.stopSounds(); };
+  $('stopb').onclick = function () { stopped = true; engine.stop(); engine.stopSounds(); music.stop(); };
   $('loadfile').onclick = function () { $('file').click(); };
   $('file').onchange = function () {
     var f = this.files && this.files[0]; if (!f) return;
@@ -946,8 +1011,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     } catch (e) { $('note').textContent = "Couldn't make the GIF: " + e.message; }
     finally { setBusy(false); }
   };
-  $('hush').onclick = function () { engine.stopSounds(); };
-  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') engine.stopSounds(); });
+  $('hush').onclick = function () { engine.stopSounds(); music.stop(); };
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') { engine.stopSounds(); music.stop(); } });
 
   // starts at the biggest zoom up to 3x that fits, or the one picked last
   var z0 = +store('clopbattleplayer.zoom'), room = document.documentElement.clientWidth - 34;
