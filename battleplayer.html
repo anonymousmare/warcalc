@@ -379,6 +379,8 @@ input[type=number]{width:80px}
 #fight{padding:7px 30px;font-size:14px}
 #fight:disabled{opacity:.5;cursor:default;filter:none}
 #note{text-align:center;color:var(--text-dim);font-size:12px;margin-top:10px;min-height:1.4em}
+.share{display:flex;justify-content:center;margin-top:18px}
+#gif:disabled{opacity:.5;cursor:default;filter:none}
 @media (max-width:640px){.sides{grid-template-columns:1fr}.vs{justify-self:center}}
 /* square corners everywhere, whatever a theme says */
 *,*::before,*::after{border-radius:0 !important}
@@ -443,6 +445,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   <button class="btn" id="hush" title="Esc does this too">Stop sounds</button>
  </div>
  <div id="note"></div>
+ <div class="share"><button class="btn" id="gif" title="plays this fight and records it as a GIF (no sound)" disabled>Copy as GIF</button></div>
 </main>
 <script src="data.js"></script>
 <script src="scene.js"></script>
@@ -542,17 +545,71 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       tile: part(side, 'ground').value, combo: a && w && PLAYER.equip[t] ? t + '/' + a + '/' + w : ''};
   }
   var fighting = false;
-  async function fight() {
-    if (fighting) return;
-    fighting = true; $('fight').disabled = true; $('note').textContent = '';
+  async function fight(rec) {
+    if (fighting) return false;
+    fighting = true; $('fight').disabled = $('gif').disabled = true; $('note').textContent = '';
     try {
       var a = unit('atk', -1, 1), d = unit('def', -2, 0);
       var dmg = Math.max(0, +$('dmg').value || 0), ctr = Math.max(0, +$('ctr').value || 0);
+      if (rec) rec.start();
       await engine.play(a, d, dmg, ctr && dmg < d.hp ? {damage: ctr} : null);
-    } catch (e) { $('note').textContent = 'That fight stopped: ' + e.message; }
-    finally { fighting = false; $('fight').disabled = false; }
+      return true;
+    } catch (e) { $('note').textContent = 'That fight stopped: ' + e.message; return false; }
+    finally { if (rec) rec.stop(); fighting = false; $('fight').disabled = $('gif').disabled = false; }
   }
-  $('fight').onclick = fight;
+  $('fight').onclick = function () { fight(); };
+
+  // ---- Copy as GIF: plays the fight, recording the screen at 30 frames a
+  // second, one art pixel to 2x2 (whatever the zoom), with no sound ----
+  var GIF_FPS = 30, GIF_K = 2;
+  function recorder() {
+    var small = document.createElement('canvas'); small.width = 240; small.height = 160;
+    var sg = small.getContext('2d', {willReadFrequently: true}); sg.imageSmoothingEnabled = false;
+    var frames = [], on = false, last = 0;
+    function same(p, q) { for (var i = 0; i < p.length; i += 4) if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2]) return false; return true; }
+    function grab(now) {
+      if (!on) return;
+      if (now - last >= 1000 / GIF_FPS - 2) {
+        last = now;
+        sg.drawImage(screen, 0, 0, 240, 160); // K screen pixels to one art pixel: nearest, so nothing blurs
+        var px = sg.getImageData(0, 0, 240, 160).data, f = frames[frames.length - 1];
+        if (f && same(f.px, px)) f.n++; else frames.push({px: px, n: 1}); // a still stretch is one long frame
+      }
+      requestAnimationFrame(grab);
+    }
+    return {frames: frames, start: function () { on = true; requestAnimationFrame(grab); }, stop: function () { on = false; }};
+  }
+  async function encodeGif(frames) {
+    var lib = await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js');
+    var W = 240 * GIF_K, H = 160 * GIF_K, big = new Uint8ClampedArray(W * H * 4), u32 = new Uint32Array(big.buffer), gif = lib.GIFEncoder();
+    for (var k = 0; k < frames.length; k++) {
+      var s32 = new Uint32Array(frames[k].px.buffer);
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) u32[y * W + x] = s32[((y / GIF_K) | 0) * 240 + ((x / GIF_K) | 0)];
+      var pal = lib.quantize(big, 256), idx = lib.applyPalette(big, pal);
+      gif.writeFrame(idx, W, H, {palette: pal, delay: Math.round(frames[k].n * 1000 / GIF_FPS)});
+      if (k % 10 === 9) { $('note').textContent = 'Making the GIF… ' + Math.round(100 * k / frames.length) + '%'; await new Promise(function (ok) { setTimeout(ok, 0); }); }
+    }
+    gif.finish();
+    return new Blob([gif.bytes()], {type: 'image/gif'});
+  }
+  $('gif').onclick = async function () {
+    var rec = recorder();
+    if (!await fight(rec) || !rec.frames.length) return;
+    $('fight').disabled = $('gif').disabled = true;
+    try {
+      var blob = await encodeGif(rec.frames), mb = (blob.size / 1e6).toFixed(1) + ' MB';
+      var name = 'battle-' + part('atk', 'type').value + '-vs-' + part('def', 'type').value + '.gif';
+      try {
+        await navigator.clipboard.write([new ClipboardItem({'image/gif': blob})]);
+        $('note').textContent = 'Copied the GIF (' + mb + '). Paste it anywhere.';
+      } catch (e) { // most browsers only copy still pictures: save it instead
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+        $('note').textContent = 'Saved ' + name + ' (' + mb + "). This browser can't copy an animated GIF, so drag the file into your chat.";
+      }
+    } catch (e) { $('note').textContent = "Couldn't make the GIF: " + e.message; }
+    finally { $('fight').disabled = $('gif').disabled = false; }
+  };
   $('hush').onclick = function () { engine.stopSounds(); };
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape') engine.stopSounds(); });
 
@@ -562,7 +619,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   setZoom(z0);
   ready.then(function () {
     engine.preloadSounds(engine.TYPES);
-    $('fight').textContent = 'Fight'; $('fight').disabled = false;
+    $('fight').textContent = 'Fight'; $('fight').disabled = $('gif').disabled = false;
     $('note').textContent = 'Pick two units and press Fight.';
   });
 })();
