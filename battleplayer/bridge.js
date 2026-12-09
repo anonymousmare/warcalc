@@ -54,6 +54,19 @@
     out.items = Object.keys(items).map(function (k) { return items[k]; }).sort(function (a, b) { return b.n - a.n; });
     return out;
   }
+  /* each side's whole force as it entered the battle (every stack at its
+     starting size, reinforcements included), priced as if all of it were lost */
+  function forceOf(results, isAtk) {
+    var seen = {}, units = {};
+    results.forEach(function (r) {
+      Object.keys(r.units).forEach(function (id) {
+        var u = r.units[id], k = u.fid || id;
+        if (seen[k]) return;
+        seen[k] = 1; units[k] = Object.assign({}, u, {lost: u.size});
+      });
+    });
+    return lossesOf([{units: units}], isAtk);
+  }
   function run(text) {
     var b = battleFrom(text);
     var prog = progOf(b), orders = ordAny(prog);
@@ -70,6 +83,7 @@
         return {tick: i + 1, units: units, log: r.log};
       }),
       losses: {attacker: lossesOf(results, true), defender: lossesOf(results, false)},
+      forces: {attacker: forceOf(results, true), defender: forceOf(results, false)},
       resources: RES_ORDER.map(function (k) { return {key: k, name: RESOURCES[k].name, img: RESOURCES[k].icon}; })
     };
   }

@@ -435,6 +435,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
    <label>Attackers on <select id="bgA"></select></label>
    <label>Defenders on <select id="bgD"></select></label>
    <label title="how fast the fights play (the video too)">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+   <label title="before the fighting: each side's whole force, its troops and what it cost"><input type="checkbox" id="overview"> Opening overview</label>
    <button class="btn btn-success" id="playb" disabled>Play battle</button>
    <button class="btn" id="video" disabled title="plays the battle and saves it as a video, with sound">Save video</button>
    <button class="btn" id="stopb" disabled>Stop</button>
@@ -607,7 +608,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   var WHITE = [255, 255, 255], DIM = [154, 161, 171], RED = [241, 122, 119], BLUE = [116, 202, 227];
 
   // ---- what's drawn over the fight: the names, or the losses at the end ----
-  var names = null, lossView = null;
+  var names = null, lossView = null, forceView = null;
   function band(left, right, lrgb, rrgb) {
     g.fillStyle = '#000'; g.fillRect(0, 0, AW * K, BAND * K);
     var l = fitText(left, 116, lrgb || WHITE), r = fitText(right, 116, rrgb || WHITE);
@@ -616,7 +617,8 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   (function overlay(now) {
     g.imageSmoothingEnabled = false;
     g.save(); g.translate(QW * K, 0); // the fight's own 240 pixels
-    if (lossView) drawLosses(lossView);
+    if (forceView) drawLosses(forceView, true);
+    else if (lossView) drawLosses(lossView);
     else if (names) band(names[0], names[1]);
     g.restore();
     drawQueue(now || performance.now());
@@ -644,9 +646,13 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     if (a >= 1e4) return (n / 1e3).toFixed(1) + 'k';
     return String(n);
   }
-  function drawLosses(b) {
+  // force: the opening overview (each side's whole force and what it cost)
+  // instead of the losses (what each side lost)
+  function drawLosses(b, force) {
+    var D = force ? b.forces : b.losses, num = function (n) { return n.toLocaleString('en-US'); };
     g.fillStyle = '#101216'; g.fillRect(0, 0, AW * K, AH * K);
-    band('Attackers lost ' + b.losses.attacker.troops.toLocaleString('en-US'), 'Defenders lost ' + b.losses.defender.troops.toLocaleString('en-US'), RED, BLUE);
+    if (force) band('Attackers: ' + num(D.attacker.troops) + ' troops', 'Defenders: ' + num(D.defender.troops) + ' troops', RED, BLUE);
+    else band('Attackers lost ' + num(D.attacker.troops), 'Defenders lost ' + num(D.defender.troops), RED, BLUE);
     g.fillStyle = '#2a2e35'; g.fillRect(119 * K, BAND * K, 2 * K, (AH - BAND) * K);
     // the icons at their own size, as warcalc shows them (one icon pixel to
     // one CSS pixel, whatever the zoom); everything else on the art grid
@@ -657,10 +663,10 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     // rows as tall as the icons or the letters (descenders may hang into the gap below)
     var rowH = Math.max(th - 2, Math.ceil(16 * IK / K)) + 1, ty = Math.floor((rowH - 9) / 2);
     [['attacker', 0], ['defender', 121]].forEach(function (s) {
-      var d = b.losses[s[0]], x0 = s[1] + 3, y = BAND + 2, right = s[1] + 117, bottom = AH - 1;
+      var d = D[s[0]], x0 = s[1] + 3, y = BAND + 2, right = s[1] + 117, bottom = AH - 1;
       if (!d.troops) { put(textPic('Nothing lost.', DIM), x0, y); return; }
       // the resources, icon then amount, as many to a line as fit
-      var res = b.resources.filter(function (r) { return d.rawRes[r.key] > 0; }), lines = [[]], lx = 0;
+      var res = force ? [] : b.resources.filter(function (r) { return d.rawRes[r.key] > 0; }), lines = [[]], lx = 0;
       res.forEach(function (r) {
         var im = icon(r.img), t = textPic(short(d.rawRes[r.key]), WHITE), w = Math.ceil(iw(im)) + (im ? 1 : 0) + t.width;
         if (lx && lx + w > right - x0) { lines.push([]); lx = 0; }
@@ -673,7 +679,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         [ar, wp].forEach(function (im) { if (im) { putIcon(im, x, y + (rowH - 1 - ih(im)) / 2); x += iw(im) + 1; } });
         x = Math.ceil(x) + 1;
         if (!ar && !wp) { var nm = fitText(it.armorName + ' ' + it.weaponName, 70, DIM); put(nm, x, y + ty); x += nm.width + 1; }
-        var n = textPic('-' + it.n.toLocaleString('en-US'), WHITE); put(n, x, y + ty); x += n.width + 2;
+        var n = textPic((force ? '' : '-') + it.n.toLocaleString('en-US'), WHITE); put(n, x, y + ty); x += n.width + 2;
         if (it.nick && right - x > 12) put(fitText(it.nick, right - x, DIM), x, y + ty); // a named stack's name
         y += rowH;
       });
@@ -686,7 +692,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         });
         y += rowH;
       });
-      put(textPic('Bits ' + short(d.bits), WHITE), x0, Math.min(y + 1, bottom - th));
+      put(textPic((force ? 'Cost ' : 'Bits ') + short(d.bits) + (force ? ' bits' : ''), WHITE), x0, Math.min(y + 1, bottom - th));
     });
   }
 
@@ -716,7 +722,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
 
   // the last settings, in this browser
   var KEY = 'clopbattleplayer';
-  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code, #mvol')); }
+  function fields() { return [].slice.call(document.querySelectorAll('[data-k], #dmg, #ctr, #variant, #bgA, #bgD, #speed, #code, #mvol, #overview')); }
   function idOf(el) { return el.id || (el.closest('.panel').id + '.' + el.dataset.k); }
   function save() { var v = {}; fields().forEach(function (el) { v[idOf(el)] = el.type === 'checkbox' ? el.checked : el.value; }); store(KEY, JSON.stringify(v)); }
   (function restore() {
@@ -974,19 +980,26 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     if (busy) return;
     var text = $('code').value.trim(), vid = null, b = null;
     if (!text) { $('bnote').textContent = 'Paste a battle code first.'; return; }
-    setBusy(true, true); stopped = false; lossView = null; names = null;
+    setBusy(true, true); stopped = false; lossView = forceView = null; names = null;
     try {
       $('bnote').textContent = 'Working the battle out with warcalc…';
       b = await (await warcalc()).run(text);
       var ex = exchangesOf(b);
       if (!ex.length) throw new Error('Nobody hits anybody in that battle.');
       var urls = b.resources.map(function (r) { return r.img; });
-      ['attacker', 'defender'].forEach(function (s) { b.losses[s].items.forEach(function (it) { urls.push(it.armorImg, it.weaponImg); }); });
+      ['attacker', 'defender'].forEach(function (s) { b.losses[s].items.concat(b.forces[s].items).forEach(function (it) { urls.push(it.armorImg, it.weaponImg); }); });
       var pics = []; ex.forEach(function (x) { pics.push(x.A.pic, x.D.pic); });
       await Promise.all([fontReady, loadIcons(urls), loadSprites(pics)]);
       columns(true);
       if (record) vid = startVideo();
       music.start();
+      if ($('overview').checked) { // each side's forces first, for 5s (less at 2x and 4x)
+        showQueue(ex, 0); forceView = b;
+        var fa = b.forces.attacker, fd = b.forces.defender;
+        $('bnote').textContent = 'Opening overview: attackers ' + fa.troops.toLocaleString('en-US') + ' troops (' + short(fa.bits) + ' bits), defenders ' + fd.troops.toLocaleString('en-US') + ' (' + short(fd.bits) + ' bits).';
+        await sleep(5000 / (+$('speed').value || 1));
+        forceView = null;
+      }
       for (var k = 0; k < ex.length && !stopped; k++) {
         var x = ex[k], A = x.A, D = x.D;
         showQueue(ex, k);
@@ -1019,7 +1032,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         }
       } else setTimeout(function () { if (!busy) music.fade(2000); }, 4000);
     } catch (e) {
-      names = null; music.stop(); showQueue(null);
+      names = null; forceView = null; music.stop(); showQueue(null);
       $('bnote').textContent = stopped ? 'Stopped.' : 'Stopped: ' + e.message;
     } finally {
       if (vid) vid.stop();
