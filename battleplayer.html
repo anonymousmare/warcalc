@@ -667,14 +667,15 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     // rows as tall as the icons or the letters (descenders may hang into the gap below)
     var rowH = Math.max(th - 2, Math.ceil(16 * IK / K)) + 1, ty = Math.floor((rowH - 9) / 2);
     // one entry: its icons, then its number (and a stack's name, dimmer)
-    function chip(ims, text, sub) {
+    function chip(ims, text, sub, subW) {
       ims = ims.filter(Boolean);
-      return {ims: ims, t: textPic(text, WHITE), s: sub ? fitText(sub, 60, DIM) : null};
+      return {ims: ims, t: textPic(text, WHITE), s: sub ? fitText(sub, subW || 60, DIM) : null};
     }
-    function stackChips(items) {
+    // named: each stack's name (or its armour and weapon) after its number
+    function stackChips(items, named) {
       return items.map(function (it) {
-        var ims = [icon(it.armorImg), icon(it.weaponImg)].filter(Boolean);
-        return chip(ims, num(it.n), it.nick || (ims.length ? '' : it.armorName + ' ' + it.weaponName));
+        var ims = [icon(it.armorImg), icon(it.weaponImg)].filter(Boolean), combo = it.armorName + ' ' + it.weaponName;
+        return chip(ims, num(it.n), named ? (it.nick ? it.nick + ' (' + combo + ')' : combo) : it.nick || (ims.length ? '' : combo), named ? half - 60 : 60);
       });
     }
     // each piece of equipment on its own: armours, then weapons
@@ -713,7 +714,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         y += 1;
       }
       if (force) {
-        label('Stacks'); flow(stackChips(d.items));
+        label('Stacks'); flow(stackChips(d.items, true));
         label('Cost ' + short(d.bits) + ' bits', WHITE);
         return;
       }
