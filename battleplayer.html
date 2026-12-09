@@ -608,7 +608,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   var WHITE = [255, 255, 255], DIM = [154, 161, 171], RED = [241, 122, 119], BLUE = [116, 202, 227];
 
   // ---- what's drawn over the fight: the names, or the losses at the end ----
-  var names = null, lossView = null, forceView = null;
+  var names = null, lossView = null, forceView = null, forceFade = null; // forceFade: [start, ms] while the overview fades out
   function band(left, right, lrgb, rrgb) {
     g.fillStyle = '#000'; g.fillRect(0, 0, AW * K, BAND * K);
     var l = fitText(left, 116, lrgb || WHITE), r = fitText(right, 116, rrgb || WHITE);
@@ -616,7 +616,12 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
   }
   (function overlay(now) {
     g.imageSmoothingEnabled = false;
-    if (forceView || lossView) drawLosses(forceView || lossView, !!forceView); // the whole width
+    if (forceView || lossView) { // the whole width
+      if (forceView && forceFade) { g.fillStyle = '#000'; g.fillRect(0, 0, screen.width, screen.height); } // fade onto black, not onto the last frame
+      if (forceView && forceFade) g.globalAlpha = Math.max(0, 1 - ((now || performance.now()) - forceFade[0]) / forceFade[1]);
+      drawLosses(forceView || lossView, !!forceView);
+      g.globalAlpha = 1;
+    }
     else {
       g.save(); g.translate(QW * K, 0); // the fight's own 240 pixels
       if (names) band(names[0], names[1]);
@@ -1023,7 +1028,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     if (busy) return;
     var text = $('code').value.trim(), vid = null, b = null;
     if (!text) { $('bnote').textContent = 'Paste a battle code first.'; return; }
-    setBusy(true, true); stopped = false; lossView = forceView = null; names = null;
+    setBusy(true, true); stopped = false; lossView = forceView = forceFade = null; names = null;
     try {
       $('bnote').textContent = 'Working the battle out with warcalc…';
       b = await (await warcalc()).run(text);
@@ -1036,12 +1041,14 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
       columns(true);
       if (record) vid = startVideo();
       music.start();
-      if ($('overview').checked) { // each side's forces first, for 5s (less at 2x and 4x)
+      if ($('overview').checked) { // each side's forces first, for 2.5s (less at 2x and 4x), the last 0.6s fading to black
         showQueue(ex, 0); forceView = b;
         var fa = b.forces.attacker, fd = b.forces.defender;
         $('bnote').textContent = 'Opening overview: attackers ' + fa.troops.toLocaleString('en-US') + ' troops (' + short(fa.bits) + ' bits), defenders ' + fd.troops.toLocaleString('en-US') + ' (' + short(fd.bits) + ' bits).';
-        await sleep(5000 / (+$('speed').value || 1));
-        forceView = null;
+        var sp = +$('speed').value || 1;
+        await sleep(1900 / sp);
+        forceFade = [performance.now(), 600 / sp]; await sleep(600 / sp);
+        forceView = forceFade = null;
       }
       for (var k = 0; k < ex.length && !stopped; k++) {
         var x = ex[k], A = x.A, D = x.D;
@@ -1075,7 +1082,7 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
         }
       } else setTimeout(function () { if (!busy) music.fade(2000); }, 4000);
     } catch (e) {
-      names = null; forceView = null; music.stop(); showQueue(null);
+      names = null; forceView = forceFade = null; music.stop(); showQueue(null);
       $('bnote').textContent = stopped ? 'Stopped.' : 'Stopped: ' + e.message;
     } finally {
       if (vid) vid.stop();
