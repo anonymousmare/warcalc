@@ -1035,8 +1035,9 @@ try{ applyTheme(JSON.parse(localStorage.getItem("clopbattleplayer.theme"))); }ca
     try {
       $('bnote').textContent = 'Working the battle out with warcalc…';
       b = await (await warcalc()).run(text);
-      var ex = exchangesOf(b);
-      if (!ex.length) throw new Error('Nobody hits anybody in that battle.');
+      // shots that kill less than one troop (either way) aren't worth a fight on screen
+      var ex = exchangesOf(b).filter(function (x) { return x.damage >= 1 || (x.back || 0) >= 1; });
+      if (!ex.length) throw new Error('Nobody kills a whole troop in that battle.');
       var urls = b.resources.map(function (r) { return r.img; });
       ['attacker', 'defender'].forEach(function (s) { b.losses[s].items.concat(b.forces[s].items).forEach(function (it) { urls.push(it.armorImg, it.weaponImg); }); });
       var pics = []; ex.forEach(function (x) { pics.push(x.A.pic, x.D.pic); });
